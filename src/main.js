@@ -18,17 +18,20 @@ const viewer = new Cesium.Viewer('globe', {
   baseLayer: Cesium.ImageryLayer.fromProviderAsync(Cesium.TileMapServiceImageryProvider.fromUrl(Cesium.buildModuleUrl('Assets/Textures/NaturalEarthII')), { brightness: 0.6 }),
 })
 viewer.imageryLayers.add(new Cesium.ImageryLayer(new Cesium.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' }), { brightness: 0.45, saturation: 0.2 }))
-try {
-  // Copernicus Sentinel-2 imagery (Cesium ion asset 3954), world terrain and 3D buildings need the Cesium ion token
-  // ion first: if it is unreachable (offline, bad token) this throws and the globe stays on the bundled imagery
-  const sentinel2 = await Cesium.IonImageryProvider.fromAssetId(3954)
-  viewer.imageryLayers.add(new Cesium.ImageryLayer(sentinel2, { brightness: 0.55, saturation: 0.35, contrast: 1.15 })) // dimmed so detections stand out
-  viewer.scene.setTerrain(Cesium.Terrain.fromWorldTerrain())
-  viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync({ style: new Cesium.Cesium3DTileStyle({ color: "color('#8fa3b8', 0.55)" }) }))
-} catch (e) {
-  console.warn('Cesium ion unavailable', e)
-  document.getElementById('status').insertAdjacentHTML('afterend', ' <span style="color:#f0c04a">· online map unavailable (offline or Cesium token): bundled map only</span>')
-}
+// Online layers load in the background: a slow or blocked map service must never hold up the buttons below (venue Wi-Fi)
+;(async () => {
+  try {
+    // Copernicus Sentinel-2 imagery (Cesium ion asset 3954), world terrain and 3D buildings need the Cesium ion token
+    // ion first: if it is unreachable (offline, bad token) this throws and the globe stays on the bundled imagery
+    const sentinel2 = await Cesium.IonImageryProvider.fromAssetId(3954)
+    viewer.imageryLayers.add(new Cesium.ImageryLayer(sentinel2, { brightness: 0.55, saturation: 0.35, contrast: 1.15 })) // dimmed so detections stand out
+    viewer.scene.setTerrain(Cesium.Terrain.fromWorldTerrain())
+    viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync({ style: new Cesium.Cesium3DTileStyle({ color: "color('#8fa3b8', 0.55)" }) }))
+  } catch (e) {
+    console.warn('Cesium ion unavailable', e)
+    document.getElementById('status').insertAdjacentHTML('afterend', ' <span style="color:#f0c04a">· online map unavailable (offline or Cesium token): bundled map only</span>')
+  }
+})()
 viewer.camera.setView({
   destination: Cesium.Cartesian3.fromDegrees(KAUNAS.lon, KAUNAS.lat - 0.04, 4200),
   orientation: { heading: 0, pitch: Cesium.Math.toRadians(-45), roll: 0 },

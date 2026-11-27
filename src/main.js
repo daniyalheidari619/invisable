@@ -5,6 +5,7 @@ import 'cesium/Build/Cesium/Widgets/widgets.css'
 Cesium.Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN || undefined
 
 const KAUNAS = { lon: 23.9120, lat: 54.8972 }
+setInterval(() => { document.getElementById('clock').textContent = new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC' }, 1000)
 const COLORS = { trusted: '#22b8dd', uncertain: '#ffd24a', jammed: '#ff4d55', spoofed: '#c03cff' }
 const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still', time_offset: 'satellite time off', band_jam: 'L1 jammed, L5/E5 clean' }
 const LABEL = { uncertain: 'Uncertain', jammed: 'GPS jamming', spoofed: 'GPS spoofing' }
@@ -13,13 +14,13 @@ const viewer = new Cesium.Viewer('globe', {
   baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
   navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
   // plain OpenStreetMap first, so the map works even without a valid Cesium token; Sentinel-2 + 3D are added on top below
-  baseLayer: new Cesium.ImageryLayer(new Cesium.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' })),
+  baseLayer: new Cesium.ImageryLayer(new Cesium.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' }), { brightness: 0.45, saturation: 0.2 }),
 })
 try {
   // Copernicus Sentinel-2 imagery (Cesium ion asset 3954), world terrain and 3D buildings need the Cesium ion token
-  viewer.imageryLayers.add(Cesium.ImageryLayer.fromProviderAsync(Cesium.IonImageryProvider.fromAssetId(3954)))
+  viewer.imageryLayers.add(Cesium.ImageryLayer.fromProviderAsync(Cesium.IonImageryProvider.fromAssetId(3954), { brightness: 0.55, saturation: 0.35, contrast: 1.15 })) // dimmed so detections stand out
   viewer.scene.setTerrain(Cesium.Terrain.fromWorldTerrain())
-  viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync())
+  viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync({ style: new Cesium.Cesium3DTileStyle({ color: "color('#8fa3b8', 0.55)" }) }))
 } catch (e) {
   console.warn('Cesium ion unavailable', e)
   document.getElementById('status').insertAdjacentHTML('afterend', ' <span style="color:#f0c04a">· Cesium token missing or invalid: plain map only (check .env)</span>')
@@ -86,13 +87,14 @@ const AREAS = [{ lat: 54.8985, lon: 23.917 }, { lat: 54.9105, lon: 23.94 }, { la
 document.getElementById('sim-jam').onclick = async () => {
   // a hidden jammer; phones spread over Kaunas are affected if they are within ~900 m of it
   const jammer = { lat: 54.894 + Math.random() * 0.012, lon: 23.895 + Math.random() * 0.04 }
-  showTruth(jammer); let n = 0
+  showTruth(jammer); let n = 0; const sends = []
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
     const lat = 54.899 + i * 0.006, lon = 23.915 + j * 0.011
     const d = Math.hypot((lat - jammer.lat) * 111320, (lon - jammer.lon) * 64000)
-    for (let k = 0; k < 3; k++) await post({ device: `SIMULATED-J${n++}`, lat: lat + (Math.random() - .5) * 0.002, lon: lon + (Math.random() - .5) * 0.003,
-      state: d < 900 ? 'jammed' : 'trusted', fired: d < 900 ? ['cn0_collapse'] : [] })
+    for (let k = 0; k < 3; k++) sends.push(post({ device: `SIMULATED-J${n++}`, lat: lat + (Math.random() - .5) * 0.002, lon: lon + (Math.random() - .5) * 0.003,
+      state: d < 900 ? 'jammed' : 'trusted', fired: d < 900 ? ['cn0_collapse'] : [] }))
   }
+  await Promise.all(sends) // all at once, so the map updates in about a second
 }
 document.getElementById('sim-spoof').onclick = async () => { // same fake point at sea in two areas = one campaign
   const sea = { lat: 55.25, lon: 20.4 }
@@ -107,6 +109,7 @@ document.getElementById('sim-theft').onclick = async () => {
 
 // Module 8: demo certificate for a simulated trip with one jammed segment
 document.getElementById('make-cert').onclick = async () => {
+  document.getElementById('cert-out').innerHTML = '<p class="muted">Signing…</p>'
   const cert = await (await fetch('/api/certificate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
     vehicle: 'SIMULATED LT-482', trip: 'Kaunas depot to Garliava', segments: [
       { from: '22:05', to: '02:13', verdict: 'verified' },
@@ -114,6 +117,10 @@ document.getElementById('make-cert').onclick = async () => {
       { from: '02:31', to: '02:40', verdict: 'verified' }] }) })).json()
   const blob = new Blob([JSON.stringify(cert, null, 2)], { type: 'application/json' })
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'trip-certificate.json' }); a.click()
+  const seg = cert.trip?.segments ?? cert.segments ?? []
+  document.getElementById('cert-out').innerHTML = `<div class="campaign" style="border-left-color:#3ddc97"><b>Signed trip certificate</b> · SIMULATED LT-482<br>
+    ${seg.map(x => `<span style="color:${x.verdict === 'verified' ? '#3ddc97' : '#ff4d55'}">■</span> ${x.from}–${x.to} ${x.verdict}${x.reasons?.length ? ` <span class="muted">(${x.reasons.join(', ')})</span>` : ''}`).join('<br>')}
+    <br><span class="muted">Saved as trip-certificate.json (Ed25519 signature). Open <a href="/verify.html" target="_blank">Verify</a> and drop the file in: valid. Change one character: invalid.</span></div>`
 }
 
 // Module 6: check an Android GnssLogger recording second by second

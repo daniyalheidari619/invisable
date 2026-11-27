@@ -8,24 +8,29 @@
 </head>
 <body>
   <div id="globe"></div>
-  <header id="bar"><b>in<span>V</span>isable</b> · GNSS trust map · <span id="status">loading…</span>
-    <span class="toggle"><button id="mode-real" class="on">Real data</button><button id="mode-sim">Simulation</button></span></header>
+  <header id="bar"><b class="logo">in<span>V</span>isable</b><span class="sep"></span><span class="tag">GNSS TRUST MAP</span>
+    <span id="status">loading…</span><span class="grow"></span>
+    <span class="toggle"><button id="mode-real" class="on">Real data</button><button id="mode-sim">Simulation</button></span>
+    <span id="clock" class="mono"></span></header>
   <aside id="panel">
-    <h3>Alerts</h3>
-    <div id="alerts"><p class="muted">No attacks detected.</p></div>
-    <div id="source"></div>
-    <div id="campaigns"></div>
-    <div class="real-only" id="aircraft-tools"><button id="show-aircraft">Recorded aircraft (10 Nov)</button> <button id="live-aircraft">Live aircraft</button></div>
-    <div id="aircraft"></div>
-    <div id="alarms"></div>
-    <div id="sim-tools" hidden><p class="muted small">SIMULATION: nothing here is real data.</p>
-      <button id="sim-jam">Simulate hidden jammer</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button></div>
-    <p><a href="/api/stix" download>Download threat intel (STIX 2.1, real incidents)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a> · <button id="make-cert">Demo trip certificate</button></p>
-    <h3 style="margin-top:14px">Check a recording</h3>
-    <input type="file" id="log" accept=".txt,.log,.csv" /> <button id="demo-log">Demo recording</button>
-    <div id="analysis"></div>
-    <p class="muted small">Simulated attacks are labelled SIMULATED. Phones join at <code>/phone.html</code>.</p>
+    <section><h3>Alerts</h3>
+      <div id="alerts"><p class="muted">No attacks detected.</p></div>
+      <div id="source"></div><div id="campaigns"></div><div id="alarms"></div>
+      <div id="sim-tools" hidden><p class="muted small">SIMULATION: nothing here is real data.</p>
+        <button id="sim-jam">Simulate hidden jammer</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button></div></section>
+    <section class="real-only" id="aircraft-tools"><h3>Aircraft · ADS-B</h3>
+      <button id="show-aircraft">Recorded aircraft (10 Nov)</button> <button id="live-aircraft">Live aircraft</button>
+      <div id="aircraft"></div></section>
+    <section><h3>Threat intel &amp; evidence</h3>
+      <a href="/api/stix" download>STIX 2.1 bundle (real incidents)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a><br>
+      <button id="make-cert">Demo trip certificate</button><div id="cert-out"></div></section>
+    <section><h3>Check a recording</h3>
+      <input type="file" id="log" accept=".txt,.log,.csv" /> <button id="demo-log">Demo recording</button>
+      <div id="analysis"></div></section>
+    <p class="muted small">Simulated data is labelled SIMULATED. Phones join at <code>/phone.html</code>.</p>
   </aside>
+  <div id="legend"><span><i style="background:#22b8dd"></i>trusted</span><span><i style="background:#ffd24a"></i>uncertain</span>
+    <span><i style="background:#ff4d55"></i>jammed</span><span><i style="background:#c03cff"></i>spoofed</span><span><i class="ring"></i>likely source</span></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

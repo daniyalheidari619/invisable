@@ -66,5 +66,7 @@ body.demo-open #legend { bottom: auto; top: 54px; left: 56px; }
   #demo-bar { left: 0; transform: none; width: 100%; bottom: 0; max-height: 21vh; overflow: auto; padding: 8px 12px; border-width: 1px 0 0; box-sizing: border-box; }
   #demo-bar p { font-size: 13px; margin: 4px 0 6px; }
   body.demo-open #panel { padding-bottom: 21vh; } #globe { inset: 40px 0 45vh 0; } #panel { top: auto; height: 45vh; width: 100%; border-left: 0; border-top: 1px solid var(--line); }
-  .tag, .sep, #clock { display: none; } #legend { display: none; } }
+  .tag, .sep, #clock { display: none; }
+  #legend, body.demo-open #legend { top: 74px; left: 52px; right: 8px; bottom: auto; flex-wrap: wrap; gap: 4px 10px; padding: 4px 8px; font-size: 10px; } }
 #alarms, #source, #analysis, #cert-out, #aircraft { scroll-margin-top: 44px; } /* keep the focused card clear of the sticky tabs */
+body.demo-open .intro { display: none; } /* the tour is already running */

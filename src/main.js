@@ -159,7 +159,7 @@ document.getElementById('sim-waste').onclick = async () => {
   await post({ device: 'SIMULATED-WASTE-TRUCK-LT219', ...DUMP, state: 'trusted', fired: [], vehicle: true, moving: false, cargo: 'hazardous waste' })
   await post({ device: 'SIMULATED-WASTE-TRUCK-LT219', lat: DUMP.lat + .0006, lon: DUMP.lon + .0009, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true, cargo: 'hazardous waste' })
   const r = (dx, dy) => [DUMP.lon + dx, DUMP.lat + dy]
-  showDetections(parseDetections({ features: [['truck', .002, .001], ['truck', .0025, .0012], ['waste pile', .004, -.002], ['waste pile', .0043, -.0018], ['excavator', .0038, -.0024]]
+  showDetections(parseDetections({ features: [['truck', .002, .001], ['truck', .0034, .0016], ['waste pile', .004, -.002], ['waste pile', .0058, -.0012], ['excavator', .0044, -.0034]]
     .map(([c, dx, dy]) => ({ geometry: { type: 'Point', coordinates: r(dx, dy) }, properties: { class: c } })) }), 'SIMULATED imagery detections')
   viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(DUMP.lon + .003, DUMP.lat - .012, 1500), orientation: { pitch: Cesium.Math.toRadians(-40) } })
 }
@@ -202,11 +202,11 @@ function showAnalysis(epochs, label, fixes = []) {
   const advice = [...new Set(timeline.map(x => x.advice).filter(Boolean))]
   const signals = [...new Set(epochs.flatMap(e => e.sats.map(s => s.system)))]
   document.getElementById('analysis').innerHTML = `<p><b>${label}</b> · ${summary.total} s</p>
+    ${advice.length ? `<p><b>Advice:</b> ${advice.join(' · ')}</p>` : ''}
+    ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}
     <svg width="${W}" height="${H}" style="background:#0b1220;border-radius:4px"><polyline points="${pts}" fill="none" stroke="#e8eef7" stroke-width="1.5"/>${bars}</svg>
     <p class="muted small">line: median signal strength · bar: verdict per second</p>
     <p>${summary.trusted} s trusted · ${summary.uncertain} s uncertain · ${summary.jammed} s jammed · ${summary.spoofed} s spoofed</p>
-    ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}
-    ${advice.length ? `<p><b>Advice:</b> ${advice.join(' · ')}</p>` : ''}
     <p class="muted small">Signals in this recording: ${signals.join(', ')}</p>
     <p class="muted small">green = trusted · amber = degraded but usable · red = stop relying on it, a human decides</p>`
 }
@@ -342,7 +342,8 @@ const STEPS = [
   ['Aircraft only see interference from high up. On the ground, phones do: a hidden jammer in Kaunas (SIMULATED). The network finds it to within a few hundred metres.',
     () => { if (aircraftE.length) hideAircraft(); setMode('sim'); showTab('alerts'); click('zoom-home'); click('sim-jam') }, 'source'],
   ['Inside one phone: a cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and says "use Galileo only". EGNOS and L5/E5 give extra independent checks (SIMULATED recording).',
-    () => { showTab('investigate'); click('demo-log') }, 'analysis'],
+    () => { fetch('/api/sim/reset', { method: 'POST' }).catch(() => {}); if (truthE) { viewer.entities.remove(truthE); truthE = null } // the jammer of step 2 leaves the map
+      showTab('investigate'); click('demo-log') }, 'analysis'],
   ['A hazardous-waste truck switches on a jammer to dump illegally. Its tracker goes dark, inVisable raises an alarm, and AI on aerial imagery (trained on DestinE GeoAI) shows what is on the ground there (SIMULATED).',
     () => { showTab('alerts'); click('sim-waste') }, 'alarms'],
   ['Proof, not just alerts: a signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',

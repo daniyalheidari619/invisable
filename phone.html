@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>inVisable · phone</title>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #05070d; color: #e8eef7; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; box-sizing: border-box; }
+    #dot { width: 180px; height: 180px; border-radius: 50%; background: #2c3a52; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; transition: background .3s; }
+    .trusted { background: #1a8f6b !important; } .uncertain { background: #b8902a !important; } .jammed { background: #c7323a !important; } .spoofed { background: #8a2bc0 !important; }
+    button { margin-top: 24px; font-size: 18px; padding: 12px 22px; border-radius: 10px; border: 0; background: #22b8dd; color: #04121a; font-weight: 700; }
+    #why { margin-top: 18px; color: #9aa4b8; font-size: 14px; max-width: 320px; min-height: 40px; }
+    small { margin-top: 24px; color: #6b768a; max-width: 320px; }
+  </style>
+</head>
+<body>
+  <b>in<span style="color:#22b8dd">V</span>isable</b>
+  <div id="dot">ready</div>
+  <div id="why">Tap start, then allow location and motion.</div>
+  <button id="start">Start</button>
+  <small>Sends only a verdict and a rough area (≈1 km) every few seconds. No route is stored.</small>
+  <script type="module" src="/src/phone.js"></script>
+</body>
+</html>

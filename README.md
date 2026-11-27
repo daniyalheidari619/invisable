@@ -9,14 +9,20 @@ CASSINI Hackathon, Kaunas, 27–29 November 2026 · Challenge 1: cybersecurity f
 ```bash
 npm install
 cp .env.example .env   # add your Cesium ion token
-npm run dev            # open the printed localhost link
+npm run server         # report server on :8787
+npm run dev            # dashboard: open the printed localhost link
+npm test               # engine and server tests
 ```
+
+**Phones:** run `HTTPS=1 npm run dev`, then open `https://<laptop-ip>:5173/phone.html` on a phone on the same Wi-Fi (accept the certificate warning). Browsers only allow location and motion sensors over HTTPS.
 
 ## Status
 
 - [x] Project setup, 3D map of Kaunas (CesiumJS)
-- [ ] Phone checks and Trust Engine
-- [ ] Live trust map
+- [x] Trust Engine: jamming and spoofing checks, 2+ checks rule, simulator, tests
+- [x] Report server: anonymous reports combined into ≈1 km areas, live stream
+- [x] Live trust map with alerts, simulated attacks clearly labelled
+- [x] Phone page: live verdict from location + motion sensors (tin test, mock-location test)
 - [ ] Alerts and evidence
 
 ## Rules we follow

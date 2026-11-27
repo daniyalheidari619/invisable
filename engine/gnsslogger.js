@@ -19,7 +19,9 @@ export function parseGnssLogger(text) {
   return { epochs: groupEpochs(raws), fixes: fixes.map(toFix) }
 }
 
-const CONSTELLATIONS = { 1: 'GPS', 3: 'GLONASS', 4: 'QZSS', 5: 'BeiDou', 6: 'Galileo' }
+const CONSTELLATIONS = { 1: 'GPS', 2: 'SBAS', 3: 'GLONASS', 4: 'QZSS', 5: 'BeiDou', 6: 'Galileo' }
+// EGNOS geostationary satellites (SBAS PRNs); other SBAS PRNs are WAAS, GAGAN, etc.
+const EGNOS_PRN = new Set([120, 121, 123, 124, 126, 128, 136])
 const C = 299792458, WEEK_NS = 604800e9, GPS_EPOCH_MS = 315964800000, LEAP_S = 18
 
 function groupEpochs(raws) {
@@ -46,7 +48,7 @@ function groupEpochs(raws) {
         if (dt > WEEK_NS / 2) dt -= WEEK_NS // week rollover
         return {
           id: `${CONSTELLATIONS[r.ConstellationType] ?? r.ConstellationType}-${r.Svid}`,
-          system: CONSTELLATIONS[r.ConstellationType] ?? String(r.ConstellationType),
+          system: r.ConstellationType === 2 && EGNOS_PRN.has(r.Svid) ? 'EGNOS' : CONSTELLATIONS[r.ConstellationType] ?? String(r.ConstellationType),
           cn0: r.Cn0DbHz,
           agcDb: r.AgcDb ?? null,
           pseudorangeM: dt * 1e-9 * C,

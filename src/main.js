@@ -7,7 +7,7 @@ Cesium.Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN || undefin
 const KAUNAS = { lon: 23.9120, lat: 54.8972 }
 setInterval(() => { document.getElementById('clock').textContent = new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC' }, 1000)
 const COLORS = { trusted: '#22b8dd', uncertain: '#ffd24a', jammed: '#ff4d55', spoofed: '#c03cff' }
-const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still', time_offset: 'satellite time off', band_jam: 'L1 jammed, L5/E5 clean' }
+const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still', time_offset: 'satellite time off', band_jam: 'L1 jammed, L5/E5 clean', gps_galileo_split: 'GPS spoofed, Galileo consistent', egnos_lost: 'EGNOS signal lost' }
 const LABEL = { uncertain: 'Uncertain', jammed: 'GPS jamming', spoofed: 'GPS spoofing' }
 
 const viewer = new Cesium.Viewer('globe', {
@@ -171,12 +171,14 @@ function showAnalysis(epochs, label, fixes = []) {
   const bars = timeline.map((x, i) => `<rect x="${(i / timeline.length) * W}" y="${H - 8}" width="${W / timeline.length + 0.5}" height="8" fill="${COLORS[x.state]}"/>`).join('')
   const fired = [...new Set(timeline.flatMap(x => x.fired))].map(id => NAMES[id] ?? id)
   const advice = [...new Set(timeline.map(x => x.advice).filter(Boolean))]
+  const signals = [...new Set(epochs.flatMap(e => e.sats.map(s => s.system)))]
   document.getElementById('analysis').innerHTML = `<p><b>${label}</b> · ${summary.total} s</p>
     <svg width="${W}" height="${H}" style="background:#0b1220;border-radius:4px"><polyline points="${pts}" fill="none" stroke="#e8eef7" stroke-width="1.5"/>${bars}</svg>
     <p class="muted small">line: median signal strength · bar: verdict per second</p>
     <p>${summary.trusted} s trusted · ${summary.uncertain} s uncertain · ${summary.jammed} s jammed · ${summary.spoofed} s spoofed</p>
     ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}
     ${advice.length ? `<p><b>Advice:</b> ${advice.join(' · ')}</p>` : ''}
+    <p class="muted small">Signals in this recording: ${signals.join(', ')}</p>
     <p class="muted small">green = trusted · amber = degraded but usable · red = stop relying on it, a human decides</p>`
 }
 document.getElementById('log').onchange = async e => {
@@ -184,7 +186,7 @@ document.getElementById('log').onchange = async e => {
   const text = await f.text(), { epochs, fixes } = parseGnssLogger(text); setMode('real'); showAnalysis(epochs, f.name, fixes)
   checkOsnma(text)
 }
-document.getElementById('demo-log').onclick = () => { setMode('sim'); showAnalysis(simulate({ scenario: 'spoofing', seconds: 90, attackAt: 45 }), 'SIMULATED spoofing recording') }
+document.getElementById('demo-log').onclick = () => { setMode('sim'); showAnalysis(simulate({ scenario: 'gps-spoofing', seconds: 90, attackAt: 45 }), 'SIMULATED GPS-only spoofing recording') }
 
 // The recording's own GPS positions, each coloured by the verdict of the nearest second
 function drawTrack(fixes, timeline) {
@@ -307,9 +309,11 @@ const STEPS = [
     () => { setMode('real'); showTab('investigate'); serverHasAircraft ? click('show-aircraft') : click('air-csv') }],
   ['Aircraft only see interference from high up. On the ground, phones do: a hidden jammer in Kaunas (SIMULATED). The network finds it to within a few hundred metres.',
     () => { if (aircraftE.length) hideAircraft(); setMode('sim'); showTab('alerts'); click('zoom-home'); click('sim-jam') }],
-  ['A hazardous-waste truck switches on a jammer to dump illegally. Its tracker goes dark, inVisable raises an alarm, and satellite AI shows what is on the ground there (SIMULATED).',
-    () => click('sim-waste')],
-  ['Proof, not just alerts: a signed certificate shows exactly when tracking broke. Anyone can verify it. Police and insurers get evidence; CERTs get threat intel.',
+  ['Inside one phone: a cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and says "use Galileo only". EGNOS and L5/E5 give extra independent checks (SIMULATED recording).',
+    () => { showTab('investigate'); click('demo-log') }],
+  ['A hazardous-waste truck switches on a jammer to dump illegally. Its tracker goes dark, inVisable raises an alarm, and AI on aerial imagery (trained on DestinE GeoAI) shows what is on the ground there (SIMULATED).',
+    () => { showTab('alerts'); click('sim-waste') }],
+  ['Proof, not just alerts: a signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',
     () => { showTab('evidence'); click('make-cert') }],
 ]
 let step = -1

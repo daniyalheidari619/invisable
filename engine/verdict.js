@@ -1,6 +1,6 @@
 // Turn check results into one verdict + a traffic light for the user (RRT: green / amber / red, red = a human decides).
 // "spoofed" needs 2+ independent spoofing checks; one alone = "uncertain". Jamming of L1/E1 only, with clean L5/E5 = still usable.
-const SPOOF = ['cn0_uniform', 'doppler_range', 'clock_jump', 'impossible_jump', 'motion_mismatch', 'time_offset', 'alt_mismatch']
+const SPOOF = ['cn0_uniform', 'doppler_range', 'clock_jump', 'impossible_jump', 'motion_mismatch', 'time_offset', 'alt_mismatch', 'gps_galileo_split']
 const JAM = ['cn0_collapse', 'fix_lost', 'position_frozen']
 
 export const LIGHT = {
@@ -19,5 +19,6 @@ export function verdict(results) {
   else if (band) { state = 'uncertain'; advice = `Switch to ${band.clean.join('/')}` } // L1 jammed but clean bands remain
   else if (jam.length) state = 'jammed'
   else if (spoof.length === 1) state = 'uncertain'
+  if (fired.includes('gps_galileo_split')) advice = 'Use Galileo only' // GPS is lying, Galileo is not
   return { state, fired, results, advice, ...LIGHT[state] }
 }

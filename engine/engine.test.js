@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { simulate } from './simulate.js'
-import { cn0Collapse, cn0Uniform, dopplerRangeMismatch, clockJump, impossibleJump, motionMismatch, timeOffset, bandJam, bridge } from './checks.js'
+import { cn0Collapse, cn0Uniform, dopplerRangeMismatch, clockJump, impossibleJump, motionMismatch, timeOffset, bandJam, bridge, gpsGalileoSplit, egnosLost } from './checks.js'
 import { verdict } from './verdict.js'
 import { parseGnssLogger } from './gnsslogger.js'
 
@@ -69,4 +69,20 @@ test('bridge: the estimated position gets less certain the longer satellites are
   assert.equal(bridge(last, 60000, true).radiusM, 905)
   assert.equal(bridge(last, 60000, false).radiusM, 65)
   assert.equal(bridge(null, 60000, true), null)
+})
+
+test('Galileo vs GPS: a GPS-only spoofer is caught and the advice is to use Galileo', async () => {
+  const { analyse } = await import('./analyse.js'), { simulate } = await import('./simulate.js')
+  const { timeline } = analyse(simulate({ scenario: 'gps-spoofing', seconds: 60, attackAt: 30 }))
+  const after = timeline.slice(32)
+  assert.ok(after.some(x => x.fired.includes('gps_galileo_split')), 'split not detected')
+  assert.ok(after.every(x => x.state !== 'trusted'), 'some attack seconds still trusted')
+  assert.ok(after.some(x => x.advice === 'Use Galileo only'))
+  assert.ok(!analyse(simulate({ scenario: 'clean' })).timeline.some(x => x.fired.includes('gps_galileo_split')), 'false alarm on clean data')
+})
+test('EGNOS: losing the EGNOS signal during jamming is reported as extra evidence', async () => {
+  const { analyse } = await import('./analyse.js'), { simulate } = await import('./simulate.js')
+  const { timeline } = analyse(simulate({ scenario: 'jamming', seconds: 60, attackAt: 30 }))
+  assert.ok(timeline.slice(31).some(x => x.fired.includes('egnos_lost')))
+  assert.ok(!analyse(simulate({ scenario: 'clean' })).timeline.some(x => x.fired.includes('egnos_lost')))
 })

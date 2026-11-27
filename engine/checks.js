@@ -99,3 +99,26 @@ export function bridge(lastTrusted, now, moving) {
   return { lat: lastTrusted.lat, lon: lastTrusted.lon, radiusM: Math.round(lastTrusted.accuracyM + s * (moving ? 15 : 1)), ageS: Math.round(s) }
 }
 
+
+const medianOf = (e, sys) => { const v = e.sats.filter(s => s.system === sys).map(s => s.cn0); return v.length ? median(v) : NaN }
+const shift = (hist, sys) => median(hist.slice(0, -1).map(e => medianOf(e, sys)).filter(Number.isFinite)) - medianOf(hist.at(-1), sys)
+
+// Galileo vs GPS: cheap spoofers fake GPS only. GPS signals jump (strength or Doppler vs range) while Galileo stays consistent.
+export function gpsGalileoSplit(hist, pair, { cn0Db = 6, keepDb = 3 } = {}) {
+  const only = sys => pair.map(e => ({ ...e, sats: e.sats.filter(s => s.system === sys) }))
+  const gpsD = dopplerRangeMismatch(only('GPS')), galD = dopplerRangeMismatch(only('Galileo'))
+  const gpsShift = shift(hist, 'GPS'), galShift = shift(hist, 'Galileo')
+  const galOk = hist.at(-1).sats.filter(s => s.system === 'Galileo').length >= 4 && !galD.fired && Math.abs(galShift) < keepDb
+  const fired = hist.length >= 6 && galOk && (gpsD.fired || Math.abs(gpsShift) >= cn0Db)
+  return { id: 'gps_galileo_split', fired, value: Number.isFinite(gpsShift) ? +gpsShift.toFixed(1) : 0,
+    detail: fired ? 'GPS signals changed while Galileo stayed consistent: GPS likely spoofed, use Galileo' : 'GPS and Galileo agree' }
+}
+
+// EGNOS: the European augmentation satellites are independent geostationary transmitters. Losing them together with GPS
+// is extra evidence of jamming (supporting evidence only: a building can also block a low geostationary satellite).
+export function egnosLost(hist, { dropDb = 10 } = {}) {
+  const past = hist.slice(0, -1).filter(e => e.sats.some(s => s.system === 'EGNOS'))
+  if (past.length < 5) return { id: 'egnos_lost', fired: false, value: 0, detail: 'no EGNOS signal in this recording' }
+  const now = medianOf(hist.at(-1), 'EGNOS'), drop = median(past.map(e => medianOf(e, 'EGNOS'))) - (Number.isFinite(now) ? now : 0)
+  return { id: 'egnos_lost', fired: drop >= dropDb, value: +drop.toFixed(1), detail: drop >= dropDb ? `EGNOS signal down ${drop.toFixed(0)} dB too` : 'EGNOS received normally' }
+}

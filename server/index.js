@@ -101,6 +101,14 @@ export const server = http.createServer((req, res) => {
     if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push({ ...alarm, simulated: r.simulated === true })
     broadcast(); json(res, { ok: true })
   })
+  // Start the guided demo from a clean simulation; real reports, alarms and incidents are untouched
+  if (req.method === 'POST' && req.url === '/api/sim/reset') {
+    store.reports = store.reports.filter(r => !r.simulated)
+    for (let i = alarms.length - 1; i >= 0; i--) if (alarms[i].simulated) alarms.splice(i, 1)
+    for (const d of lastTrustedCell.keys()) if (d.startsWith('SIMULATED')) lastTrustedCell.delete(d)
+    intel.sim = new IncidentLog()
+    broadcast(); return json(res, { ok: true })
+  }
   // A reference station's verdict, worked out in the browser from its RINEX file (engine/rinex.js)
   if (req.method === 'POST' && req.url === '/api/station') return readJson(req, s => {
     const ok = s && typeof s.code === 'string' && s.code.length <= 9 && ['clean', 'jammed', 'unknown'].includes(s.state) && Array.isArray(s.periods)

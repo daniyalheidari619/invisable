@@ -39,6 +39,20 @@ viewer.camera.setView({
 
 // Live areas from the report server
 const shown = new Map()
+// Neighbouring affected areas with the same verdict are one incident: one alert card, not one per ~1 km area
+function incidents(bad) {
+  const ij = c => c.key.split(':').map(Number), groups = [], seen = new Set()
+  for (const c of bad) {
+    if (seen.has(c.key)) continue
+    const g = [c], stack = [c]; seen.add(c.key)
+    while (stack.length) {
+      const [i, j] = ij(stack.pop())
+      for (const d of bad) { const [a, b] = ij(d); if (!seen.has(d.key) && d.state === c.state && Math.abs(a - i) <= 1 && Math.abs(b - j) <= 1) { seen.add(d.key); g.push(d); stack.push(d) } }
+    }
+    groups.push(g)
+  }
+  return groups.sort((x, y) => y.length - x.length)
+}
 function drawCells(cells) {
   const keys = new Set(cells.map(c => c.key))
   for (const [k, e] of shown) if (!keys.has(k)) { viewer.entities.remove(e); shown.delete(k) }
@@ -54,8 +68,10 @@ function drawCells(cells) {
   }
   const bad = cells.filter(c => c.state !== 'trusted')
   document.getElementById('status').textContent = `${mode === 'sim' ? 'SIMULATION' : 'Real phones'} · ${cells.reduce((s, c) => s + c.devices, 0)} devices in ${cells.length} areas`
-  document.getElementById('alerts').innerHTML = bad.length ? bad.map(c =>
-    `<div class="alert ${c.state}"><b>${LABEL[c.state]}</b> · ${c.affected} of ${c.devices} devices<br><span class="muted">${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span>${c.seen?.length ? `<br>📷 camera assist: ${c.seen.join(', ')} seen` : ''}${c.note ? `<br><span class="muted">🏙 ${c.note}</span>` : ''}</div>`).join('')
+  document.getElementById('alerts').innerHTML = bad.length ? incidents(bad).map(g => {
+    const aff = g.reduce((s, c) => s + c.affected, 0), dev = g.reduce((s, c) => s + c.devices, 0), st = g[0].state
+    const checks = [...new Set(g.flatMap(c => c.checks))], seen = [...new Set(g.flatMap(c => c.seen ?? []))], note = g.find(c => c.note)?.note
+    return `<div class="alert ${st}"><b>${LABEL[st]}</b> · ${g.length > 1 ? `${g.length} areas, ` : ''}${aff} of ${dev} devices affected<br><span class="muted">${checks.map(id => NAMES[id] ?? id).join(', ')}</span>${seen.length ? `<br>📷 camera assist: ${seen.join(', ')} seen` : ''}${note ? `<br><span class="muted">🏙 ${note}</span>` : ''}</div>` }).join('')
     : '<p class="muted">No attacks detected.</p>'
 }
 const stream = new EventSource('/api/stream')
@@ -99,7 +115,7 @@ function showDetections(list, label) {
     label: { text: d.label, font: '11px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
       pixelOffset: new Cesium.Cartesian2(0, -12), heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY, scaleByDistance: new Cesium.NearFarScalar(2e3, 1, 2e4, 0) } }))
   const by = {}; list.forEach(d => { by[d.label] = (by[d.label] ?? 0) + 1 })
-  document.getElementById('imagery-out').innerHTML = `<p class="muted">${label}: ${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(', ')}</p>`
+  document.getElementById('imagery-out').innerHTML = list.length ? `<p class="muted">${label}: ${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(', ')}</p>` : ''
   drawIntel([], lastAlarms); render()
 }
 document.getElementById('imagery-file').onchange = async e => {
@@ -196,7 +212,10 @@ document.getElementById('log').onchange = async e => {
   const text = await f.text(), { epochs, fixes } = parseGnssLogger(text); setMode('real'); showAnalysis(epochs, f.name, fixes)
   checkOsnma(text)
 }
-document.getElementById('demo-log').onclick = () => { setMode('sim'); showAnalysis(simulate({ scenario: 'gps-spoofing', seconds: 90, attackAt: 45 }), 'SIMULATED GPS-only spoofing recording') }
+document.getElementById('demo-log').onclick = () => { setMode('sim'); (() => { const ep = simulate({ scenario: 'gps-spoofing', seconds: 90, attackAt: 45 })
+  // SIMULATED drive along Karaliaus Mindaugo pr., Kaunas: one fix per second, coloured by the verdict of that second
+  const fixes = ep.map((e, k) => ({ t: e.t, lat: 54.8935 + k * 0.00004, lon: 23.905 + k * 0.00022 }))
+  showAnalysis(ep, 'SIMULATED GPS-only spoofing recording', fixes) })() }
 
 // The recording's own GPS positions, each coloured by the verdict of the nearest second
 function drawTrack(fixes, timeline) {
@@ -253,13 +272,13 @@ async function showAircraft(url, btn) {
   for (const a of r.aircraft) aircraftE.push(viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(a.lon, a.lat, 10000),
     point: { pixelSize: a.state === 'trusted' ? 5 : 9, color: Cesium.Color.fromCssColorString(COLORS[a.state]), outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
     description: `${a.callsign}: ${a.state}${a.why.length ? ' · ' + a.why.join(', ') : ''}`,
-    label: a.state === 'trusted' ? undefined : { text: a.callsign, font: '11px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
+    label: a.state !== 'spoofed' ? undefined : { text: a.callsign, font: '11px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
       style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -12), scaleByDistance: new Cesium.NearFarScalar(2e5, 1, 2e6, 0.4) } }))
   // one circle per interference zone; few aircraft or a wide circle = weak evidence
   const strong = e => e.affectedAircraft >= 10 && e.within68M <= 100e3
   r.estimates.forEach((e, i) => aircraftE.push(viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(e.lon, e.lat),
     ellipse: { semiMajorAxis: e.within68M, semiMinorAxis: e.within68M, material: Cesium.Color.fromCssColorString('#ffc94a').withAlpha(strong(e) ? 0.25 : 0.08), outline: true, outlineColor: Cesium.Color.fromCssColorString('#ffc94a'), height: 0 },
-    label: { text: `Zone ${i + 1}${strong(e) ? '' : ' (weak)'}: source 68 % within ${Math.round(e.within68M / 1000)} km`, font: '600 13px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE } })))
+    label: { text: `Zone ${i + 1}${strong(e) ? '' : ' (weak)'}`, font: '600 13px system-ui', pixelOffset: new Cesium.Cartesian2(0, -14), fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE } })))
   const n = s => r.aircraft.filter(a => a.state === s).length
   panel.innerHTML = `<div class="campaign"><b>Real aircraft · ${r.file}</b><br><span class="muted">${r.aircraft.length} aircraft: ${n('spoofed')} spoofed, ${n('jammed')} jammed, ${n('uncertain')} uncertain.
     Checks: impossible speed, GNSS vs barometric altitude, frozen position.</span>
@@ -316,27 +335,36 @@ fetch('/api/aircraft', { method: 'HEAD' }).then(r => { serverHasAircraft = r.ok 
 const click = id => document.getElementById(id).click()
 const STEPS = [
   ['Real attack, 10 Nov 2026. Aircraft over south Lithuania report impossible speeds and GPS altitudes kilometres off. inVisable flags them and places the interference source in the Kaliningrad region.',
-    () => { setMode('real'); showTab('investigate'); serverHasAircraft ? click('show-aircraft') : click('air-csv') }],
+    () => { setMode('real'); showTab('investigate'); serverHasAircraft ? click('show-aircraft') : click('air-csv') }, 'aircraft'],
   ['Aircraft only see interference from high up. On the ground, phones do: a hidden jammer in Kaunas (SIMULATED). The network finds it to within a few hundred metres.',
-    () => { if (aircraftE.length) hideAircraft(); setMode('sim'); showTab('alerts'); click('zoom-home'); click('sim-jam') }],
+    () => { if (aircraftE.length) hideAircraft(); setMode('sim'); showTab('alerts'); click('zoom-home'); click('sim-jam') }, 'source'],
   ['Inside one phone: a cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and says "use Galileo only". EGNOS and L5/E5 give extra independent checks (SIMULATED recording).',
-    () => { showTab('investigate'); click('demo-log') }],
+    () => { showTab('investigate'); click('demo-log') }, 'analysis'],
   ['A hazardous-waste truck switches on a jammer to dump illegally. Its tracker goes dark, inVisable raises an alarm, and AI on aerial imagery (trained on DestinE GeoAI) shows what is on the ground there (SIMULATED).',
-    () => { showTab('alerts'); click('sim-waste') }],
+    () => { showTab('alerts'); click('sim-waste') }, 'alarms'],
   ['Proof, not just alerts: a signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',
-    () => { showTab('evidence'); click('make-cert') }],
+    () => { showTab('evidence'); click('make-cert') }, 'cert-out'],
 ]
+// bring the card the caption talks about into view once the step has drawn it
+const focusCard = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 1500)
 let step = -1
 const runStep = () => {
   step++
   if (step >= STEPS.length) return endDemo()
   document.getElementById('demo-step').textContent = `STEP ${step + 1} / ${STEPS.length}`
-  document.getElementById('demo-text').textContent = STEPS[step][0]
+  document.getElementById('demo-text').textContent = STEPS[step][0] + (step === 0 && !serverHasAircraft ? ' Pick opensky_baltic_20x60s_2026-11-10.csv (Gajus’s data folder).' : '')
   document.getElementById('demo-next').textContent = step === STEPS.length - 1 ? 'Finish' : 'Next →'
-  STEPS[step][1]()
+  STEPS[step][1](); focusCard(STEPS[step][2])
 }
-const endDemo = () => { step = -1; document.getElementById('demo-bar').hidden = true }
-document.getElementById('demo-start').onclick = () => { document.getElementById('demo-bar').hidden = false; step = -1; runStep() }
+const endDemo = () => { step = -1; document.getElementById('demo-bar').hidden = true; document.body.classList.remove('demo-open') }
+document.getElementById('demo-start').onclick = async () => {
+  // a clean simulation each time, so later runs are as readable as the first (real data is untouched)
+  await fetch('/api/sim/reset', { method: 'POST' }).catch(() => {})
+  if (truthE) { viewer.entities.remove(truthE); truthE = null }
+  if (simDetections) showDetections([], 'SIMULATED')
+  document.getElementById('cert-out').innerHTML = ''
+  document.body.classList.add('demo-open'); document.getElementById('demo-bar').hidden = false; step = -1; runStep()
+}
 document.getElementById('demo-next').onclick = runStep
 document.getElementById('demo-exit').onclick = endDemo
 

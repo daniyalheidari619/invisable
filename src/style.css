@@ -33,14 +33,19 @@ input[type=file] { color: var(--muted); font-size: 11px; max-width: 100%; }
 .toggle button.on { background: var(--accent); color: #031016; border-color: var(--accent); }
 body.sim #bar { box-shadow: inset 0 -2px 0 #ffd24a; } body.sim .toggle button.on { background: #ffd24a; border-color: #ffd24a; }
 /* tabs */
-#tabs { display: flex; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+#tabs { display: flex; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #0d1117; z-index: 1; }
 #tabs button { flex: 1; margin: 0; border: 0; border-radius: 0; background: none; color: var(--muted); padding: 10px 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; border-bottom: 2px solid transparent; }
 #tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 section[data-tab][hidden] { display: none; }
 /* guided demo */
 .demo-btn { margin: 0; background: var(--accent); color: #031016; border-color: var(--accent); font-weight: 600; }
-#demo-bar { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); width: min(640px, calc(100% - 380px)); padding: 14px 16px;
-  background: var(--panel); border: 1px solid var(--accent); z-index: 3; }
+.demo-btn:hover { color: #031016; background: #4fcbea; }
+.intro { margin: 0 0 10px; color: var(--text); font-size: 12.5px; }
+.linkrow { display: block; padding: 8px 0; } /* one link per line: 32 px+ tap targets without breaking text flow */
+#demo-bar { position: absolute; left: calc((100% - 340px) / 2); bottom: 34px; transform: translateX(-50%); width: min(640px, calc(100% - 380px)); padding: 14px 16px;
+  background: #0d1117; border: 1px solid var(--accent); z-index: 3; }
+/* while the demo caption is open the legend moves to the top-left so the caption never covers it */
+body.demo-open #legend { bottom: auto; top: 54px; left: 56px; }
 #demo-bar p { margin: 6px 0 10px; font-size: 15px; line-height: 1.45; } #demo-step { color: var(--accent); font-size: 11px; letter-spacing: .1em; }
 #demo-bar button { margin: 0; }
 /* zoom */
@@ -52,5 +57,14 @@ section[data-tab][hidden] { display: none; }
 #legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
 #legend i.ring { border: 1.5px solid #ffc94a; background: rgba(255, 201, 74, .25); }
 .cesium-widget-credits { opacity: .45; }
-@media (max-width: 760px) { #demo-bar { width: calc(100% - 32px); bottom: calc(45vh + 12px); } #globe { inset: 40px 0 45vh 0; } #panel { top: auto; height: 45vh; width: 100%; border-left: 0; border-top: 1px solid var(--line); }
+@media (max-width: 760px) {
+  #bar { height: 64px; flex-wrap: wrap; align-content: center; row-gap: 2px; padding: 4px 10px; gap: 8px; }
+  #status { order: 9; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grow { display: none; } .toggle { margin-left: auto; } .demo-btn { padding: 4px 10px; }
+  #globe { inset: 64px 0 45vh 0 !important; } #zoom { top: 74px; } #panel { top: auto !important; }
+  /* caption docks at the very bottom: map, tabs and the step's key card above it all stay visible */
+  #demo-bar { left: 0; transform: none; width: 100%; bottom: 0; max-height: 21vh; overflow: auto; padding: 8px 12px; border-width: 1px 0 0; box-sizing: border-box; }
+  #demo-bar p { font-size: 13px; margin: 4px 0 6px; }
+  body.demo-open #panel { padding-bottom: 21vh; } #globe { inset: 40px 0 45vh 0; } #panel { top: auto; height: 45vh; width: 100%; border-left: 0; border-top: 1px solid var(--line); }
   .tag, .sep, #clock { display: none; } #legend { display: none; } }
+#alarms, #source, #analysis, #cert-out, #aircraft { scroll-margin-top: 44px; } /* keep the focused card clear of the sticky tabs */

@@ -16,8 +16,9 @@
   <aside id="panel">
     <nav id="tabs"><button data-tab="alerts" class="on">Alerts</button><button data-tab="investigate">Investigate</button><button data-tab="evidence">Evidence</button></nav>
     <section data-tab="alerts"><h3>Alerts</h3>
-      <div id="alerts"><p class="muted">No attacks detected.</p></div>
-      <div id="source"></div><div id="campaigns"></div><div id="alarms"></div>
+      <p class="intro">inVisable spots GPS/Galileo jamming and spoofing from phones and aircraft, finds the source and signs the evidence. Press <b>▶ Demo</b> for a 5-step tour.</p>
+      <div id="alarms"></div><div id="source"></div>
+      <div id="alerts"><p class="muted">No attacks detected.</p></div><div id="campaigns"></div>
       <div id="sim-tools" hidden><p class="muted small">SIMULATION: nothing here is real data.</p>
         <button id="sim-jam">Simulate hidden jammer</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button> <button id="sim-waste">Simulate dark waste truck</button></div></section>
     <section data-tab="investigate" class="real-only" id="aircraft-tools"><h3>Aircraft · ADS-B</h3>
@@ -31,7 +32,8 @@
       <label class="small muted">Open a GeoJSON export (e.g. FlyPix AI): <input type="file" id="imagery-file" accept=".geojson,.json" /></label>
       <div id="imagery-out"></div></section>
     <section data-tab="evidence"><h3>Threat intel &amp; evidence</h3>
-      <a href="/api/stix" download>STIX 2.1 bundle (real incidents)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a><br>
+      <a class="linkrow" href="/api/stix" download>STIX 2.1 bundle (real incidents)</a>
+      <a class="linkrow" href="/verify.html" target="_blank">Verify a certificate</a>
       <button id="make-cert">Demo trip certificate</button><div id="cert-out"></div></section>
     <section data-tab="investigate"><h3>Check a recording</h3>
       <input type="file" id="log" accept=".txt,.log,.csv" /> <button id="demo-log">Demo recording</button>

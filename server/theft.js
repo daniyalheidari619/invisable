@@ -5,6 +5,7 @@ import { cellBounds } from './cells.js'
 export function theftAlarm(report, lastTrusted) {
   if (!report.vehicle || !report.moving || report.state !== 'jammed') return null
   const b = lastTrusted ? cellBounds(lastTrusted) : null
-  return { device: report.device, lastTrustedArea: b ? `${((b.south + b.north) / 2).toFixed(3)}, ${((b.west + b.east) / 2).toFixed(3)} (±1 km)` : null, at: new Date().toISOString(),
-    reason: 'GNSS jammed while the vehicle is moving' }
+  const lat = b ? (b.south + b.north) / 2 : null, lon = b ? (b.west + b.east) / 2 : null
+  return { device: report.device, lat, lon, lastTrustedArea: b ? `${lat.toFixed(3)}, ${lon.toFixed(3)} (±1 km)` : null, at: new Date().toISOString(),
+    cargo: report.cargo ?? null, reason: 'GNSS jammed while the vehicle is moving' }
 }

@@ -61,6 +61,7 @@ function setMode(m) {
   document.getElementById('sim-tools').hidden = m !== 'sim'
   if (track) track.show = m === 'real'
   if (truthE) truthE.show = m === 'sim'
+  detectionE.forEach(e => { e.show = !simDetections || m === 'sim' }) // simulated imagery never shows on the real map
   document.getElementById('aircraft-tools').hidden = m !== 'real'; if (m === 'sim' && aircraftE.length) hideAircraft()
   render()
 }
@@ -72,8 +73,30 @@ function drawIntel(campaigns, alarms) {
   document.getElementById('campaigns').innerHTML = campaigns.map(c => `<div class="campaign"><b>${c.name}</b> · ${c.incidents} areas, ${c.devices} devices<br>
     <span class="muted">${c.fakePosition ? `All pushed to the same fake position ${c.fakePosition.lat.toFixed(3)}, ${c.fakePosition.lon.toFixed(3)}` : 'Simultaneous jamming'}<br>
     ${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span></div>`).join('')
-  document.getElementById('alarms').innerHTML = alarms.map(a => `<div class="theft"><b>Possible theft</b> · vehicle ${a.device}<br>
-    <span class="muted">${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}. A person confirms before calling police.</span></div>`).join('')
+  lastAlarms = alarms
+  document.getElementById('alarms').innerHTML = alarms.map(a => {
+    const seen = a.lat != null && detections.length && (!simDetections || mode === 'sim') ? Object.entries(nearby(detections, a)).map(([k, n]) => `${n} ${k}`).join(', ') : ''
+    return `<div class="theft"><b>${a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft'}</b> · ${a.device}<br>
+    <span class="muted">${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}.</span>
+    ${seen ? `<br>🛰 imagery within 2 km: ${seen}` : ''}<br><span class="muted">A person confirms before police or an inspector is called.</span></div>` }).join('')
+}
+
+// Imagery detections (FlyPix AI export, GeoJSON): what is on the ground near an alarm
+import { parseDetections, nearby } from '../engine/imagery.js'
+let detections = [], detectionE = [], lastAlarms = [], simDetections = false
+function showDetections(list, label) {
+  detectionE.forEach(e => viewer.entities.remove(e)); detections = list; simDetections = label.startsWith('SIMULATED')
+  detectionE = list.map(d => viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(d.lon, d.lat),
+    point: { pixelSize: 7, color: Cesium.Color.fromCssColorString('#3ddc97'), outlineColor: Cesium.Color.BLACK, outlineWidth: 1, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+    label: { text: d.label, font: '11px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+      pixelOffset: new Cesium.Cartesian2(0, -12), heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY, scaleByDistance: new Cesium.NearFarScalar(2e3, 1, 2e4, 0) } }))
+  const by = {}; list.forEach(d => { by[d.label] = (by[d.label] ?? 0) + 1 })
+  document.getElementById('imagery-out').innerHTML = `<p class="muted">${label}: ${Object.entries(by).map(([k, n]) => `${n} ${k}`).join(', ')}</p>`
+  drawIntel([], lastAlarms); render()
+}
+document.getElementById('imagery-file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return
+  try { showDetections(parseDetections(JSON.parse(await f.text())), f.name) } catch { document.getElementById('imagery-out').innerHTML = '<p class="muted">Not a GeoJSON file.</p>' }
 }
 
 // Demo: simulated devices. Every simulated report is marked so it is never mistaken for real data.
@@ -100,6 +123,16 @@ document.getElementById('sim-spoof').onclick = async () => { // same fake point 
   const sea = { lat: 55.25, lon: 20.4 }
   await simulateArea(AREAS[1], 'S', 'spoofed', ['cn0_uniform', 'doppler_range'], sea)
   await simulateArea(AREAS[2], 'T', 'spoofed', ['cn0_uniform', 'clock_jump'], { lat: 55.2505, lon: 20.4008 })
+}
+// hazardous-waste truck switches on a jammer near a forest (illegal dumping); imagery shows what is there
+const DUMP = { lat: 54.9585, lon: 23.8010 }
+document.getElementById('sim-waste').onclick = async () => {
+  await post({ device: 'SIMULATED-WASTE-TRUCK-LT219', ...DUMP, state: 'trusted', fired: [], vehicle: true, moving: false, cargo: 'hazardous waste' })
+  await post({ device: 'SIMULATED-WASTE-TRUCK-LT219', lat: DUMP.lat + .0006, lon: DUMP.lon + .0009, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true, cargo: 'hazardous waste' })
+  const r = (dx, dy) => [DUMP.lon + dx, DUMP.lat + dy]
+  showDetections(parseDetections({ features: [['truck', .002, .001], ['truck', .0025, .0012], ['waste pile', .004, -.002], ['waste pile', .0043, -.0018], ['excavator', .0038, -.0024]]
+    .map(([c, dx, dy]) => ({ geometry: { type: 'Point', coordinates: r(dx, dy) }, properties: { class: c } })) }), 'SIMULATED imagery detections')
+  viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(DUMP.lon + .003, DUMP.lat - .012, 1500), orientation: { pitch: Cesium.Math.toRadians(-40) } })
 }
 document.getElementById('sim-theft').onclick = async () => {
   const at = { lat: 54.8930, lon: 23.9250 }

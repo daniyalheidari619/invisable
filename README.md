@@ -54,6 +54,7 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Live aircraft from the OpenSky API (every 5 min; run the server on a laptop, OpenSky blocks most cloud servers)
 - [x] Camera assist on the phone: on-device object detection (TensorFlow.js), only equipment names are sent, people are blacked out
 - [x] Hosted as one Node service (`npm run build && npm start`)
+- [x] Imagery detections layer: open a GeoJSON export (e.g. FlyPix AI) and see what is on the ground near an alarm; "vehicle went dark" alarms with cargo (e.g. hazardous waste)
 
 ## Rules we follow
 

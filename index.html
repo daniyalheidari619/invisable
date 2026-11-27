@@ -17,11 +17,14 @@
       <div id="alerts"><p class="muted">No attacks detected.</p></div>
       <div id="source"></div><div id="campaigns"></div><div id="alarms"></div>
       <div id="sim-tools" hidden><p class="muted small">SIMULATION: nothing here is real data.</p>
-        <button id="sim-jam">Simulate hidden jammer</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button></div></section>
+        <button id="sim-jam">Simulate hidden jammer</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button> <button id="sim-waste">Simulate dark waste truck</button></div></section>
     <section class="real-only" id="aircraft-tools"><h3>Aircraft · ADS-B</h3>
       <button id="show-aircraft">Recorded aircraft (10 Nov)</button> <button id="live-aircraft">Live aircraft</button>
       <label class="small muted" style="display:block;margin-top:8px">or open an OpenSky CSV: <input type="file" id="air-csv" accept=".csv" /></label>
       <div id="aircraft"></div></section>
+    <section><h3>Imagery detections</h3>
+      <label class="small muted">Open a GeoJSON export (e.g. FlyPix AI): <input type="file" id="imagery-file" accept=".geojson,.json" /></label>
+      <div id="imagery-out"></div></section>
     <section><h3>Threat intel &amp; evidence</h3>
       <a href="/api/stix" download>STIX 2.1 bundle (real incidents)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a><br>
       <button id="make-cert">Demo trip certificate</button><div id="cert-out"></div></section>

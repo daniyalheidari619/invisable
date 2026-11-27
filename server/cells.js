@@ -13,6 +13,7 @@ export function validReport(r) {
   return r && typeof r.device === 'string' && r.device.length <= 64 && Number.isFinite(r.lat) && Math.abs(r.lat) <= 90 &&
     Number.isFinite(r.lon) && Math.abs(r.lon) <= 180 && r.state in RANK && Array.isArray(r.fired ?? []) &&
     (r.fake == null || (Number.isFinite(r.fake.lat) && Number.isFinite(r.fake.lon))) &&
+    (r.cargo == null || (typeof r.cargo === 'string' && r.cargo.length <= 40)) &&
     (r.seen == null || (Array.isArray(r.seen) && r.seen.length <= 5 && r.seen.every(x => typeof x === 'string' && x.length <= 20)))
 }
 

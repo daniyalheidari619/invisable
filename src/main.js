@@ -46,12 +46,13 @@ function drawCells(cells) {
 const stream = new EventSource('/api/stream')
 // Real data is the default view; the simulation is a separate layer you switch to
 let mode = 'real', last = null
-const render = () => { if (!last) return; const l = last[mode]; drawCells(l.cells); drawIntel(l.campaigns, l.alarms) }
+const render = () => { if (!last) return; const l = last[mode]; drawCells(l.cells); drawIntel(l.campaigns, l.alarms); drawSource(l.source) }
 function setMode(m) {
   mode = m; document.body.classList.toggle('sim', m === 'sim')
   document.getElementById('mode-real').classList.toggle('on', m === 'real'); document.getElementById('mode-sim').classList.toggle('on', m === 'sim')
   document.getElementById('sim-tools').hidden = m !== 'sim'
   if (track) track.show = m === 'real'
+  if (truthE) truthE.show = m === 'sim'
   render()
 }
 stream.onmessage = m => { last = JSON.parse(m.data); render() }
@@ -74,7 +75,17 @@ async function simulateArea(centre, prefix, state, fired, fake) {
   for (let i = 0; i < 4; i++) await post({ device: `SIMULATED-${prefix}${i}`, lat: centre.lat + (Math.random() - .5) * 0.004, lon: centre.lon + (Math.random() - .5) * 0.006, state, fired, fake })
 }
 const AREAS = [{ lat: 54.8985, lon: 23.917 }, { lat: 54.9105, lon: 23.94 }, { lat: 54.889, lon: 23.885 }]
-document.getElementById('sim-jam').onclick = () => simulateArea(AREAS[0], 'J', 'jammed', ['cn0_collapse'])
+document.getElementById('sim-jam').onclick = async () => {
+  // a hidden jammer; phones spread over Kaunas are affected if they are within ~900 m of it
+  const jammer = { lat: 54.894 + Math.random() * 0.012, lon: 23.895 + Math.random() * 0.04 }
+  showTruth(jammer); let n = 0
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+    const lat = 54.899 + i * 0.006, lon = 23.915 + j * 0.011
+    const d = Math.hypot((lat - jammer.lat) * 111320, (lon - jammer.lon) * 64000)
+    for (let k = 0; k < 3; k++) await post({ device: `SIMULATED-J${n++}`, lat: lat + (Math.random() - .5) * 0.002, lon: lon + (Math.random() - .5) * 0.003,
+      state: d < 900 ? 'jammed' : 'trusted', fired: d < 900 ? ['cn0_collapse'] : [] })
+  }
+}
 document.getElementById('sim-spoof').onclick = async () => { // same fake point at sea in two areas = one campaign
   const sea = { lat: 55.25, lon: 20.4 }
   await simulateArea(AREAS[1], 'S', 'spoofed', ['cn0_uniform', 'doppler_range'], sea)
@@ -150,4 +161,27 @@ async function checkOsnma(text) {
       ? `<b style="color:#3ddc97">✓ Galileo OSNMA</b>: navigation data of satellites E${r.ephemeris_authenticated.join(', E')} cryptographically verified`
       : r.osnma_present ? 'Galileo OSNMA: signatures received but not yet verified (record longer, at least 5–10 minutes)' : 'Galileo OSNMA: no OSNMA data found'
   } catch { el.textContent = 'Galileo OSNMA: server unavailable' }
+}
+
+// Source estimate: best guess + the circle that holds 68 % of the probability
+let sourceE = null, truthE = null
+function drawSource(src) {
+  if (sourceE) { viewer.entities.remove(sourceE); sourceE = null }
+  const panel = document.getElementById('source')
+  if (!src) { panel.innerHTML = ''; return }
+  sourceE = viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(src.lon, src.lat),
+    ellipse: { semiMajorAxis: src.within68M, semiMinorAxis: src.within68M, material: Cesium.Color.fromCssColorString('#ffc94a').withAlpha(0.25),
+      outline: true, outlineColor: Cesium.Color.fromCssColorString('#ffc94a'), height: 0 },
+    point: { pixelSize: 12, color: Cesium.Color.fromCssColorString('#ffc94a'), outlineColor: Cesium.Color.BLACK, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+    label: { text: `Likely source (68 % within ${src.within68M} m)`, font: '600 14px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK,
+      outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -22), disableDepthTestDistance: Number.POSITIVE_INFINITY } })
+  panel.innerHTML = `<div class="campaign" style="border-color:#ffc94a;background:rgba(255,201,74,.08)"><b>Likely jammer location</b><br>
+    <span class="muted">${src.lat.toFixed(4)}, ${src.lon.toFixed(4)} · 68 % within ${src.within68M} m · affects about ${src.rangeM} m around it.
+    Next step: RF direction finding or a camera check by the authority.</span></div>`
+}
+function showTruth(p) { // simulation only: where the hidden jammer really was, to compare with the estimate
+  if (truthE) viewer.entities.remove(truthE)
+  truthE = viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat), point: { pixelSize: 9, color: Cesium.Color.WHITE, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+    label: { text: 'SIMULATED jammer (truth)', font: '12px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
+      style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, 18), disableDepthTestDistance: Number.POSITIVE_INFINITY } })
 }

@@ -29,3 +29,13 @@ test('exact positions are not kept, and bad input is rejected', () => {
   assert.ok(!validReport({ device: 'x', lat: 200, lon: 0, state: 'trusted' }))
   assert.ok(!validReport({ device: 'x', lat: 1, lon: 1, state: 'hacked' }))
 })
+
+test('one network counts as at most a few devices, so it cannot flip an area alone', () => {
+  const s = new CellStore({ maxPerNetwork: 2 })
+  ;['a', 'b', 'c'].forEach(d => s.add(at(d, 'trusted'), 0, 'home'))
+  ;['x1', 'x2', 'x3', 'x4', 'x5'].forEach(d => s.add(at(d, 'jammed'), 1, 'attacker'))
+  const [c] = s.cells(1)
+  assert.equal(c.devices, 4); assert.equal(c.state, 'jammed') // 2 + 2: attacker capped at 2, but still half → shows
+  ;['d', 'e'].forEach(d => s.add(at(d, 'trusted'), 2, 'other'))
+  assert.equal(s.cells(2)[0].state, 'trusted') // with more independent phones the attacker is outvoted
+})

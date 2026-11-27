@@ -16,11 +16,11 @@ export function validReport(r) {
 }
 
 export class CellStore {
-  constructor({ windowMs = 60000, minDevices = 1 } = {}) { this.windowMs = windowMs; this.minDevices = minDevices; this.reports = [] }
-  add(r, now = Date.now()) {
+  constructor({ windowMs = 60000, minDevices = 1, maxPerNetwork = 5 } = {}) { Object.assign(this, { windowMs, minDevices, maxPerNetwork }); this.reports = [] }
+  add(r, now = Date.now(), net = 'unknown') {
     // keep only the cell, not the exact position
     // the fake position a spoofer pushed the phone to is attacker data, not the user's location
-    this.reports.push({ device: r.device, cell: cellOf(r.lat, r.lon), state: r.state, fired: r.fired ?? [], fake: r.fake ?? null, simulated: r.simulated === true, t: now })
+    this.reports.push({ device: r.device, cell: cellOf(r.lat, r.lon), state: r.state, fired: r.fired ?? [], fake: r.fake ?? null, simulated: r.simulated === true, net, t: now })
     this.prune(now)
   }
   prune(now = Date.now()) { this.reports = this.reports.filter(r => now - r.t <= this.windowMs) }
@@ -32,8 +32,13 @@ export class CellStore {
       if (!by.has(r.cell)) by.set(r.cell, new Map())
       by.get(r.cell).set(r.device, r) // latest report per device
     }
-    return [...by].filter(([, devs]) => devs.size >= this.minDevices).map(([key, devs]) => {
-      const latest = [...devs.values()], bad = latest.filter(r => r.state !== 'trusted')
+    return [...by].map(([key, devs]) => {
+      // one network counts as at most maxPerNetwork devices, so one attacker cannot flip an area alone
+      const perNet = new Map(), latest = [...devs.values()].sort((a, b) => b.t - a.t).filter(r => {
+        const n = (perNet.get(r.net) ?? 0) + 1; perNet.set(r.net, n); return simulated || n <= this.maxPerNetwork })
+      return [key, latest]
+    }).filter(([, latest]) => latest.length >= this.minDevices).map(([key, latest]) => {
+      const bad = latest.filter(r => r.state !== 'trusted')
       // area state = the most common non-trusted state if at least half the devices see a problem
       let state = 'trusted'
       if (bad.length * 2 >= latest.length && bad.length) state = bad.map(r => r.state).sort((a, b) => RANK[b] - RANK[a])[0]

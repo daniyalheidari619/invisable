@@ -27,3 +27,13 @@ test('replayed and stale reports are rejected', async () => {
 test('an unsigned report is rejected', async () => {
   assert.equal(await new ReportVerifier().check({ ...base(1), device: 'abc' }), 'bad signature')
 })
+
+test('one network cannot create endless new phones, and a phone cannot report faster than once a second', async () => {
+  const v = new ReportVerifier({ maxNewPerHour: 3 }), now = Date.now()
+  for (let i = 0; i < 3; i++) assert.equal(await v.check(await signReport(base(1, now), await newDeviceKey()), now, 'net-A'), null)
+  assert.equal(await v.check(await signReport(base(1, now), await newDeviceKey()), now, 'net-A'), 'too many new devices from this network')
+  assert.equal(await v.check(await signReport(base(1, now), await newDeviceKey()), now, 'net-B'), null)
+  const k = await newDeviceKey()
+  assert.equal(await v.check(await signReport(base(1, now), k), now, 'net-C'), null)
+  assert.equal(await v.check(await signReport(base(2, now), k), now + 200, 'net-C'), 'too frequent')
+})

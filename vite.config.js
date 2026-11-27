@@ -6,5 +6,5 @@ import basicSsl from '@vitejs/plugin-basic-ssl'
 export default defineConfig({
   plugins: [cesium(), ...(process.env.HTTPS ? [basicSsl()] : [])],
   build: { target: 'es2022', rollupOptions: { input: { main: 'index.html', phone: 'phone.html', verify: 'verify.html' } } },
-  server: { host: true, proxy: { '/api': { target: 'http://localhost:8787', changeOrigin: true } } },
+  server: { host: true, proxy: { '/api': { target: 'http://localhost:8787', changeOrigin: true, xfwd: true } } },
 })

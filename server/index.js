@@ -7,11 +7,13 @@ import { execFile } from 'node:child_process'
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { CellStore, validReport, cellOf } from './cells.js'
 import { IncidentLog } from './intel.js'
 import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
 import { theftAlarm } from './theft.js'
 import { ReportVerifier } from './signing.js'
+import { locateSource } from '../engine/source.js'
 
 const PORT = +process.env.PORT || 8787
 const store = new CellStore({ minDevices: +process.env.MIN_DEVICES || 1 })
@@ -20,7 +22,10 @@ const clients = new Set()
 const layer = simulated => {
   const cells = store.cells(Date.now(), { simulated }), log = intel[simulated ? 'sim' : 'real']
   log.update(cells, store.reports.filter(r => r.simulated === simulated))
-  return { cells, campaigns: log.campaigns(), alarms: alarms.filter(a => a.simulated === simulated).slice(-5) }
+  // source estimate from jammed areas (cell centres; trusted areas count as unaffected)
+  const source = cells.some(c => c.state === 'jammed') ? locateSource(cells.map(c => ({ lat: (c.south + c.north) / 2, lon: (c.west + c.east) / 2,
+    devices: c.devices, affected: c.state === 'jammed' ? c.affected : 0 }))) : null
+  return { cells, source, campaigns: log.campaigns(), alarms: alarms.filter(a => a.simulated === simulated).slice(-5) }
 }
 const snapshot = () => ({ real: layer(false), sim: layer(true) })
 const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`; for (const c of clients) c.write(msg) }
@@ -46,6 +51,15 @@ function osnmaCheck(text, chipset, cb) {
   })
 }
 
+// Coarse, hashed network id (IPv4 /24, IPv6 /48). Behind the dev proxy the real address is in X-Forwarded-For.
+function networkOf(req) {
+  const local = /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress ?? '')
+  const ip = (local && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || ''
+  const v4 = ip.replace(/^::ffff:/, '').match(/^(\d+\.\d+\.\d+)\./)
+  const prefix = v4 ? v4[1] : ip.split(':').slice(0, 3).join(':')
+  return createHash('sha256').update(prefix).digest('hex').slice(0, 12)
+}
+
 const json = (res, v, code = 200) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(v)) }
 
 export const server = http.createServer((req, res) => {
@@ -54,8 +68,9 @@ export const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url === '/api/report') return readJson(req, async r => {
     if (!validReport(r)) return json(res, { error: 'invalid report' }, 400)
     // simulated demo reports go only to the simulation layer; real reports must be signed, fresh and not replayed
-    if (r.simulated !== true) { const why = await verifier.check(r); if (why) return json(res, { error: why }, 401) }
-    store.add(r)
+    const net = networkOf(req)
+    if (r.simulated !== true) { const why = await verifier.check(r, Date.now(), net); if (why) return json(res, { error: why }, why.startsWith('too') ? 429 : 401) }
+    store.add(r, Date.now(), net)
     if (r.state === 'trusted') lastTrustedCell.set(r.device, cellOf(r.lat, r.lon))
     const alarm = theftAlarm(r, lastTrustedCell.get(r.device))
     if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push({ ...alarm, simulated: r.simulated === true })

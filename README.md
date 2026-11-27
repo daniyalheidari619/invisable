@@ -42,6 +42,8 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Signed phone reports: device id from its key, fresh and not replayed; unsigned reports only in the simulation layer
 - [x] Real and simulated data on separate map layers (real by default); recordings drawn as a route coloured by verdict
 - [ ] Galileo OSNMA check (code ready, needs OSNMAlib installed)
+- [x] Finding the source: Bayesian estimate of the jammer's location from which areas are affected, with a 68 % circle
+- [x] Anti-fake-phone limits: new devices per network per hour, one report per second, max devices per network per area
 - [x] Theft alarm: jammed while the vehicle is moving (`phone.html?vehicle`)
 
 ## Rules we follow

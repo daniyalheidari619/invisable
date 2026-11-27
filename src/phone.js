@@ -11,10 +11,12 @@ const TEXT = { trusted: 'GPS trusted', uncertain: 'uncertain', jammed: 'GPS jamm
 const outbox = [], showCamAlways = new URLSearchParams(location.search).has('camera')
 let seen = [], stopCam = null // signed reports waiting for the network (RRT: "assume the network is down")
 
+let sent = '', geoError = null
 async function flush() {
   while (outbox.length) {
     const res = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(outbox[0]) })
     if (res.status >= 500) throw new Error('server down') // keep it for later
+    sent = res.ok ? `Report sent ${new Date().toLocaleTimeString()}` : `Server refused the report: ${(await res.json().catch(() => ({}))).error ?? res.status}`
     outbox.shift() // sent, or rejected for good (4xx): never retry a rejected report forever
   }
 }
@@ -43,6 +45,13 @@ function evaluate() {
 }
 
 async function tick() {
+  if (!fixes.length) { // never say "trusted" before the first real position
+    $('dot').className = ''; $('dot').textContent = 'no position'
+    $('why').textContent = !isSecureContext ? 'Location only works over https: open the https:// address.'
+      : geoError?.code === 1 ? 'Location is blocked. Allow location for this site (browser site settings, and Location Services for the browser), then reload.'
+      : 'Waiting for the first position… stand outdoors or at a window.'
+    return
+  }
   const v = evaluate(), where = v.state === 'trusted' ? fixes.at(-1) : lastTrusted // report from the last trusted position during an attack
   const moving = stillSeconds() === 0 && accel.length > 20
   $('dot').className = v.state; $('dot').textContent = TEXT[v.state]
@@ -56,7 +65,7 @@ async function tick() {
   outbox.push(await signReport({ lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, vehicle, moving, seen,
     fake: v.fired.includes('impossible_jump') ? { lat: fixes.at(-1).lat, lon: fixes.at(-1).lon } : null, t: Date.now(), seq: ++seq }, key))
   if (outbox.length > 600) outbox.shift() // ≈30 min of reports; the server drops older ones anyway
-  try { await flush(); $('queue').textContent = '' } catch { $('queue').textContent = `Offline: ${outbox.length} reports saved, sent when the network returns` }
+  try { await flush(); $('queue').textContent = sent } catch { $('queue').textContent = `Offline: ${outbox.length} reports saved, sent when the network returns` }
 }
 
 $('start').onclick = async () => {
@@ -73,12 +82,12 @@ $('start').onclick = async () => {
   // Ask for a fresh position every few seconds. (watchPosition goes quiet when a phone lies still,
   // which would look like a lost fix.) Repeated timeouts = signal really lost, e.g. phone in a metal tin.
   const onFix = p => {
-    lastFixAt = Date.now(); failures = 0
+    lastFixAt = Date.now(); failures = 0; geoError = null
     const f = { t: p.timestamp, lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy, alt: p.coords.altitude }
     if (!fixes.length || f.t !== fixes.at(-1).t) { fixes.push(f); if (fixes.length > 120) fixes.shift() }
     if (f.accuracyM < 50) goodAccuracy = goodAccuracy ? Math.min(goodAccuracy, f.accuracyM) : f.accuracyM
   }
-  const poll = () => navigator.geolocation.getCurrentPosition(onFix, () => { failures++ }, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 })
+  const poll = () => navigator.geolocation.getCurrentPosition(onFix, e => { failures++; geoError = e }, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 })
   poll(); setInterval(poll, 3000)
   setInterval(tick, 3000)
 }

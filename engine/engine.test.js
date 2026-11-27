@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { simulate } from './simulate.js'
-import { cn0Collapse, cn0Uniform, dopplerRangeMismatch, clockJump, impossibleJump, motionMismatch } from './checks.js'
+import { cn0Collapse, cn0Uniform, dopplerRangeMismatch, clockJump, impossibleJump, motionMismatch, timeOffset, bandJam, bridge } from './checks.js'
 import { verdict } from './verdict.js'
 import { parseGnssLogger } from './gnsslogger.js'
 
@@ -45,4 +45,28 @@ test('GnssLogger parser reads Raw and Fix lines by header name', () => {
 test('weak, equally flat signals under jamming are not flagged as spoofing', () => {
   const flatWeak = { t: 0, sats: Array.from({ length: 8 }, (_, i) => ({ id: `G${i}`, cn0: 13 + (i % 2) * 0.5 })) }
   assert.ok(!cn0Uniform([flatWeak]).fired)
+})
+
+test('time spoofing: satellite time 5 minutes off network time is flagged', () => {
+  assert.ok(timeOffset([{ gnssUtcMs: 1764240300000, systemUtcMs: 1764240000000 }]).fired)
+  assert.ok(!timeOffset([{ gnssUtcMs: 1764240000400, systemUtcMs: 1764240000000 }]).fired)
+})
+test('L1 jammed but L5 clean = amber with advice to switch, not red', () => {
+  const ep = (l1, l5) => ({ sats: [...[0, 1, 2, 3].map(i => ({ id: `G${i}`, band: 'L1', cn0: l1 + i })), ...[0, 1, 2].map(i => ({ id: `E${i}`, band: 'L5', cn0: l5 + i }))] })
+  const hist = [...Array(10).fill(ep(38, 36)), ep(15, 35)]
+  const b = bandJam(hist)
+  assert.ok(b.fired); assert.deepEqual(b.clean, ['L5'])
+  const v = verdict([b, cn0Collapse(hist)])
+  assert.equal(v.light, 'amber'); assert.equal(v.advice, 'Switch to L5')
+})
+test('GnssLogger parser: band from carrier frequency, satellite time vs phone time', async () => {
+  const { bandOf } = await import('./gnsslogger.js')
+  assert.equal(bandOf(1575.42e6), 'L1'); assert.equal(bandOf(1176.45e6), 'L5'); assert.equal(bandOf(1207.14e6), 'E5b')
+})
+
+test('bridge: the estimated position gets less certain the longer satellites are untrusted', () => {
+  const last = { t: 0, lat: 54.9, lon: 23.9, accuracyM: 5 }
+  assert.equal(bridge(last, 60000, true).radiusM, 905)
+  assert.equal(bridge(last, 60000, false).radiusM, 65)
+  assert.equal(bridge(null, 60000, true), null)
 })

@@ -6,7 +6,7 @@ Cesium.Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN || undefin
 
 const KAUNAS = { lon: 23.9120, lat: 54.8972 }
 const COLORS = { trusted: '#22b8dd', uncertain: '#ffd24a', jammed: '#ff4d55', spoofed: '#c03cff' }
-const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still' }
+const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still', time_offset: 'satellite time off', band_jam: 'L1 jammed, L5/E5 clean' }
 const LABEL = { uncertain: 'Uncertain', jammed: 'GPS jamming', spoofed: 'GPS spoofing' }
 
 const viewer = new Cesium.Viewer('globe', {
@@ -122,11 +122,14 @@ function showAnalysis(epochs, label, fixes = []) {
   const pts = timeline.map((x, i) => `${(i / Math.max(1, timeline.length - 1)) * W},${H - (x.medianCn0 / maxC) * (H - 12)}`).join(' ')
   const bars = timeline.map((x, i) => `<rect x="${(i / timeline.length) * W}" y="${H - 8}" width="${W / timeline.length + 0.5}" height="8" fill="${COLORS[x.state]}"/>`).join('')
   const fired = [...new Set(timeline.flatMap(x => x.fired))].map(id => NAMES[id] ?? id)
+  const advice = [...new Set(timeline.map(x => x.advice).filter(Boolean))]
   document.getElementById('analysis').innerHTML = `<p><b>${label}</b> · ${summary.total} s</p>
     <svg width="${W}" height="${H}" style="background:#0b1220;border-radius:4px"><polyline points="${pts}" fill="none" stroke="#e8eef7" stroke-width="1.5"/>${bars}</svg>
     <p class="muted small">line: median signal strength · bar: verdict per second</p>
     <p>${summary.trusted} s trusted · ${summary.uncertain} s uncertain · ${summary.jammed} s jammed · ${summary.spoofed} s spoofed</p>
-    ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}`
+    ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}
+    ${advice.length ? `<p><b>Advice:</b> ${advice.join(' · ')}</p>` : ''}
+    <p class="muted small">green = trusted · amber = degraded but usable · red = stop relying on it, a human decides</p>`
 }
 document.getElementById('log').onchange = async e => {
   const f = e.target.files[0]; if (!f) return

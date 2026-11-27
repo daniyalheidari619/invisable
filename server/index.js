@@ -70,7 +70,7 @@ export const server = http.createServer((req, res) => {
     // simulated demo reports go only to the simulation layer; real reports must be signed, fresh and not replayed
     const net = networkOf(req)
     if (r.simulated !== true) { const why = await verifier.check(r, Date.now(), net); if (why) return json(res, { error: why }, why.startsWith('too') ? 429 : 401) }
-    store.add(r, Date.now(), net)
+    store.add(r, r.simulated === true ? Date.now() : Math.min(r.t, Date.now()), net) // queued reports keep the time they were measured
     if (r.state === 'trusted') lastTrustedCell.set(r.device, cellOf(r.lat, r.lon))
     const alarm = theftAlarm(r, lastTrustedCell.get(r.device))
     if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push({ ...alarm, simulated: r.simulated === true })

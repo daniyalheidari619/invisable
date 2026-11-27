@@ -22,7 +22,7 @@ test('replayed and stale reports are rejected', async () => {
   const r = await signReport(base(5), k)
   assert.equal(await v.check(r), null)
   assert.equal(await v.check(r), 'replayed report')
-  assert.equal(await v.check(await signReport(base(6, Date.now() - 600000), k)), 'stale or future timestamp')
+  assert.equal(await v.check(await signReport(base(6, Date.now() - 2400000), k)), 'stale or future timestamp')
 })
 test('an unsigned report is rejected', async () => {
   assert.equal(await new ReportVerifier().check({ ...base(1), device: 'abc' }), 'bad signature')
@@ -36,4 +36,10 @@ test('one network cannot create endless new phones, and a phone cannot report fa
   const k = await newDeviceKey()
   assert.equal(await v.check(await signReport(base(1, now), k), now, 'net-C'), null)
   assert.equal(await v.check(await signReport(base(2, now), k), now + 200, 'net-C'), 'too frequent')
+})
+
+test('reports queued while offline are accepted when the network returns, in order, but not from the future', async () => {
+  const k = await newDeviceKey(), v = new ReportVerifier(), now = Date.now()
+  for (let i = 0; i < 5; i++) assert.equal(await v.check(await signReport(base(i + 1, now - 600000 + i * 3000), k), now), null)
+  assert.equal(await v.check(await signReport(base(9, now + 600000), k), now), 'stale or future timestamp')
 })

@@ -1,4 +1,4 @@
-import { impossibleJump, motionMismatch } from '../engine/checks.js'
+import { impossibleJump, motionMismatch, bridge } from '../engine/checks.js'
 import { verdict } from '../engine/verdict.js'
 import { newDeviceKey, signReport } from '../engine/sign.js'
 
@@ -8,6 +8,15 @@ const fixes = [], accel = []
 let lastFixAt = 0, goodAccuracy = null, lastTrusted = null, failures = 0
 const $ = id => document.getElementById(id)
 const TEXT = { trusted: 'GPS trusted', uncertain: 'uncertain', jammed: 'GPS jammed', spoofed: 'GPS faked' }
+const outbox = [] // signed reports waiting for the network (RRT: "assume the network is down")
+
+async function flush() {
+  while (outbox.length) {
+    const res = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(outbox[0]) })
+    if (res.status >= 500) throw new Error('server down') // keep it for later
+    outbox.shift() // sent, or rejected for good (4xx): never retry a rejected report forever
+  }
+}
 
 function stillSeconds() {
   // phone counts as still if acceleration barely changed over the window
@@ -31,15 +40,18 @@ function evaluate() {
 
 async function tick() {
   const v = evaluate(), where = v.state === 'trusted' ? fixes.at(-1) : lastTrusted // report from the last trusted position during an attack
+  const moving = stillSeconds() === 0 && accel.length > 20
   $('dot').className = v.state; $('dot').textContent = TEXT[v.state]
+  $('light').className = v.light; $('light').textContent = v.text + (v.advice ? ` · ${v.advice}` : '')
+  const b = v.state === 'trusted' ? null : bridge(lastTrusted, Date.now(), moving)
+  $('bridge').textContent = b ? `Estimated position: last trusted fix ${b.ageS} s ago, within about ${b.radiusM} m` : ''
   $('why').textContent = v.results.filter(r => r.fired).map(r => r.detail).join(' · ') || 'All checks pass.'
   if (v.state === 'trusted' && fixes.at(-1)) lastTrusted = fixes.at(-1)
   if (!where) return
-  try {
-    const report = await signReport({ lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, vehicle, moving: stillSeconds() === 0 && accel.length > 20,
-      fake: v.fired.includes('impossible_jump') ? { lat: fixes.at(-1).lat, lon: fixes.at(-1).lon } : null, t: Date.now(), seq: ++seq }, key)
-    await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(report) })
-  } catch { /* offline: next tick tries again */ }
+  outbox.push(await signReport({ lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, vehicle, moving,
+    fake: v.fired.includes('impossible_jump') ? { lat: fixes.at(-1).lat, lon: fixes.at(-1).lon } : null, t: Date.now(), seq: ++seq }, key))
+  if (outbox.length > 600) outbox.shift() // ≈30 min of reports; the server drops older ones anyway
+  try { await flush(); $('queue').textContent = '' } catch { $('queue').textContent = `Offline: ${outbox.length} reports saved, sent when the network returns` }
 }
 
 $('start').onclick = async () => {

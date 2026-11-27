@@ -45,6 +45,11 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Finding the source: Bayesian estimate of the jammer's location from which areas are affected, with a 68 % circle
 - [x] Anti-fake-phone limits: new devices per network per hour, one report per second, max devices per network per area
 - [x] Theft alarm: jammed while the vehicle is moving (`phone.html?vehicle`)
+- [x] Traffic light (green / amber / red, red = a human decides) with advice, on the phone and in recording analysis
+- [x] Time spoofing check: satellite time vs network time
+- [x] Band check: L1/E1 jammed while L5/E5 is clean → amber, "switch to L5/E5"
+- [x] Bridge: estimated position from the last trusted fix, with a growing error radius
+- [x] Works offline: phone keeps signed reports and sends them when the network returns (server accepts up to 30 min late)
 
 ## Rules we follow
 

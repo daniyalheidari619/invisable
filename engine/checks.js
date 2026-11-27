@@ -70,3 +70,32 @@ export function haversine(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2
   return 2 * R * Math.asin(Math.sqrt(h))
 }
+
+// Time spoofing: the clock from the satellites disagrees with the phone's network time (RRT sees ~5 minute shifts).
+export function timeOffset(hist, { maxMs = 2000 } = {}) {
+  const e = hist.at(-1)
+  if (e.gnssUtcMs == null || e.systemUtcMs == null) return { id: 'time_offset', fired: false, value: 0, detail: 'no time data' }
+  const off = e.gnssUtcMs - e.systemUtcMs
+  return { id: 'time_offset', fired: Math.abs(off) > maxMs, value: Math.round(off), detail: `satellite time is ${(off / 1000).toFixed(1)} s off network time` }
+}
+
+// Band-specific jamming: L1/E1 collapses while L5/E5 stays clean → keep navigating on L5/E5 ("detect → switch").
+export function bandJam(hist, { dropDb = 10, keepDb = 4 } = {}) {
+  const med = (e, band) => { const v = e.sats.filter(s => s.band === band).map(s => s.cn0); return v.length ? median(v) : NaN }
+  const past = hist.slice(0, -1), now = hist.at(-1)
+  const base = b => median(past.map(e => med(e, b)).filter(Number.isFinite))
+  const l1Drop = base('L1') - med(now, 'L1')
+  const clean = ['L5', 'E5b'].filter(b => Number.isFinite(med(now, b)) && base(b) - med(now, b) < keepDb)
+  const fired = past.length >= 5 && l1Drop >= dropDb && clean.length > 0
+  return { id: 'band_jam', fired, value: Number.isFinite(l1Drop) ? +l1Drop.toFixed(1) : 0, clean,
+    detail: fired ? `L1/E1 down ${l1Drop.toFixed(0)} dB, ${clean.join('/')} clean: switch to ${clean.join('/')}` : 'no band-specific jamming' }
+}
+
+// Bridge: while satellites can't be trusted, estimate from the last trusted fix; the error grows with time.
+// shortcut: dead reckoning with assumed speed only (15 m/s moving, 1 m/s still); add step counting / map matching later
+export function bridge(lastTrusted, now, moving) {
+  if (!lastTrusted) return null
+  const s = (now - lastTrusted.t) / 1000
+  return { lat: lastTrusted.lat, lon: lastTrusted.lon, radiusM: Math.round(lastTrusted.accuracyM + s * (moving ? 15 : 1)), ageS: Math.round(s) }
+}
+

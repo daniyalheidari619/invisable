@@ -20,7 +20,7 @@ export function parseGnssLogger(text) {
 }
 
 const CONSTELLATIONS = { 1: 'GPS', 3: 'GLONASS', 4: 'QZSS', 5: 'BeiDou', 6: 'Galileo' }
-const C = 299792458, WEEK_NS = 604800e9
+const C = 299792458, WEEK_NS = 604800e9, GPS_EPOCH_MS = 315964800000, LEAP_S = 18
 
 function groupEpochs(raws) {
   const byTime = new Map()
@@ -34,6 +34,9 @@ function groupEpochs(raws) {
     const tRxNs = r0.TimeNanos - biasNs
     return {
       t: r0.utcTimeMillis ?? Math.round(tRxNs / 1e6),
+      // time from the satellites (GPS time → UTC) vs the phone's network-synced clock: a spoofer shifting time shows here
+      gnssUtcMs: r0.FullBiasNanos != null ? tRxNs / 1e6 + GPS_EPOCH_MS - LEAP_S * 1000 : null,
+      systemUtcMs: r0.utcTimeMillis ?? null,
       clockBiasNs: biasNs,
       clockDriftNsPerS: r0.DriftNanosPerSecond,
       clockResets: r0.HardwareClockDiscontinuityCount,
@@ -48,6 +51,7 @@ function groupEpochs(raws) {
           agcDb: r.AgcDb ?? null,
           pseudorangeM: dt * 1e-9 * C,
           rangeRateMps: r.PseudorangeRateMetersPerSecond,
+          band: bandOf(r.CarrierFrequencyHz),
         }
       }),
     }
@@ -58,3 +62,6 @@ function toFix(f) {
   return { t: f.UnixTimeMillis ?? f.utcTimeMillis, provider: f.Provider, lat: f.LatitudeDegrees, lon: f.LongitudeDegrees,
     accuracyM: f.AccuracyMeters, speedMps: f.SpeedMps }
 }
+
+// L1/E1 (≈1575 MHz) is where most jamming and spoofing happens; L5/E5a (≈1176 MHz) and E5b (≈1207 MHz) are the escape bands
+export const bandOf = hz => !hz ? 'L1' : hz > 1.5e9 ? 'L1' : hz > 1.19e9 ? 'E5b' : 'L5'

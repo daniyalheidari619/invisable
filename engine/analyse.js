@@ -1,5 +1,5 @@
 // Run every check over a whole recording, second by second.
-import { cn0Collapse, cn0Uniform, dopplerRangeMismatch, clockJump } from './checks.js'
+import { cn0Collapse, cn0Uniform, dopplerRangeMismatch, clockJump, timeOffset, bandJam } from './checks.js'
 import { verdict } from './verdict.js'
 
 export function analyse(epochs) {
@@ -8,10 +8,10 @@ export function analyse(epochs) {
   const timeline = epochs.map((e, k) => {
     const hist = [...trusted.slice(-40), e]
     const pair = epochs.slice(Math.max(0, k - 1), k + 1) // Doppler and clock checks compare consecutive seconds
-    const v = verdict([cn0Collapse(hist), cn0Uniform(hist), dopplerRangeMismatch(pair), clockJump(pair)])
+    const v = verdict([cn0Collapse(hist), cn0Uniform(hist), dopplerRangeMismatch(pair), clockJump(pair), timeOffset(hist), bandJam(hist)])
     if (v.state === 'trusted') trusted.push(e)
     const cn0 = e.sats.map(s => s.cn0).sort((a, b) => a - b)
-    return { t: e.t, state: v.state, fired: v.fired, medianCn0: cn0.length ? cn0[cn0.length >> 1] : 0, sats: e.sats.length }
+    return { t: e.t, state: v.state, fired: v.fired, advice: v.advice, medianCn0: cn0.length ? cn0[cn0.length >> 1] : 0, sats: e.sats.length }
   })
   const seconds = s => timeline.filter(x => x.state === s).length
   const firstAttack = timeline.find(x => x.state === 'jammed' || x.state === 'spoofed')

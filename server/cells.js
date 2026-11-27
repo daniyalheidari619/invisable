@@ -1,6 +1,10 @@
 // Combine anonymous phone reports into map areas (cells about 1 km across).
 // A cell is only shown once MIN_DEVICES different devices reported there, so no single phone can be singled out.
+import { readFileSync, existsSync } from 'node:fs'
 export const CELL_DEG_LAT = 0.009, CELL_DEG_LON = 0.0156 // ≈ 1 km at Lithuania's latitude
+// built-up share per cell from Copernicus-based ESA WorldCover 2021 (tools/builtup.py, CC BY 4.0)
+const BUILT_FILE = new URL('./builtup.json', import.meta.url)
+export const BUILT_UP = existsSync(BUILT_FILE) ? JSON.parse(readFileSync(BUILT_FILE, 'utf8')) : {}
 const RANK = { trusted: 0, uncertain: 1, jammed: 2, spoofed: 3 }
 
 export const cellOf = (lat, lon) => `${Math.floor(lat / CELL_DEG_LAT)}:${Math.floor(lon / CELL_DEG_LON)}`
@@ -44,7 +48,12 @@ export class CellStore {
       // area state = the most common non-trusted state if at least half the devices see a problem
       let state = 'trusted'
       if (bad.length * 2 >= latest.length && bad.length) state = bad.map(r => r.state).sort((a, b) => RANK[b] - RANK[a])[0]
-      return { key, ...cellBounds(key), state, devices: latest.length, affected: bad.length, checks: [...new Set(bad.flatMap(r => r.fired))], seen: [...new Set(latest.flatMap(r => r.seen ?? []))] }
+      // Dense built-up area (Copernicus land cover): one device losing its fix may be buildings, not jamming → amber until a second device agrees
+      const builtUp = BUILT_UP[key] ?? 0
+      const onlyFixLost = bad.length && bad.every(r => r.fired.length && r.fired.every(f => f === 'fix_lost'))
+      const urbanNote = state === 'jammed' && builtUp >= 0.5 && onlyFixLost && bad.length < 2
+      if (urbanNote) state = 'uncertain'
+      return { key, ...cellBounds(key), state, builtUp, note: urbanNote ? `dense built-up area (${Math.round(builtUp * 100)} %, Copernicus land cover): could be buildings, waiting for a second device` : null, devices: latest.length, affected: bad.length, checks: [...new Set(bad.flatMap(r => r.fired))], seen: [...new Set(latest.flatMap(r => r.seen ?? []))] }
     })
   }
 }

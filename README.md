@@ -55,6 +55,11 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Camera assist on the phone: on-device object detection (TensorFlow.js), only equipment names are sent, people are blacked out
 - [x] Hosted as one Node service (`npm run build && npm start`)
 - [x] Imagery detections layer: open a GeoJSON export (e.g. FlyPix AI) and see what is on the ground near an alarm; "vehicle went dark" alarms with cargo (e.g. hazardous waste)
+- [x] LitPOS reference stations: open station RINEX files (2.11 / 3.x) in the dashboard; L1 strength drop = interference period; station shown on the map
+- [x] "Regional or this vehicle?": every vehicle alarm says whether nearby devices and stations were also affected, and the certificate carries it
+- [x] Copernicus land cover (ESA WorldCover 2021, CC BY 4.0, `tools/builtup.py` → `server/builtup.json`): one phone losing its fix in a dense built-up area is amber until a second device agrees
+- [x] Offline demo: `npm run demo` (build + server on one port); with no internet the map falls back to Cesium's bundled imagery
+- [x] `npm run check -- <GnssLogger file>`: verdict summary, signals, AGC, Galileo nav messages, OSNMA if installed
 
 ## Rules we follow
 

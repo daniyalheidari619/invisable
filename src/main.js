@@ -14,16 +14,20 @@ const viewer = new Cesium.Viewer('globe', {
   baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
   navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
   // plain OpenStreetMap first, so the map works even without a valid Cesium token; Sentinel-2 + 3D are added on top below
-  baseLayer: new Cesium.ImageryLayer(new Cesium.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' }), { brightness: 0.45, saturation: 0.2 }),
+  // bundled Natural Earth imagery works with no internet (offline demo); online layers are added on top
+  baseLayer: Cesium.ImageryLayer.fromProviderAsync(Cesium.TileMapServiceImageryProvider.fromUrl(Cesium.buildModuleUrl('Assets/Textures/NaturalEarthII')), { brightness: 0.6 }),
 })
+viewer.imageryLayers.add(new Cesium.ImageryLayer(new Cesium.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' }), { brightness: 0.45, saturation: 0.2 }))
 try {
   // Copernicus Sentinel-2 imagery (Cesium ion asset 3954), world terrain and 3D buildings need the Cesium ion token
-  viewer.imageryLayers.add(Cesium.ImageryLayer.fromProviderAsync(Cesium.IonImageryProvider.fromAssetId(3954), { brightness: 0.55, saturation: 0.35, contrast: 1.15 })) // dimmed so detections stand out
+  // ion first: if it is unreachable (offline, bad token) this throws and the globe stays on the bundled imagery
+  const sentinel2 = await Cesium.IonImageryProvider.fromAssetId(3954)
+  viewer.imageryLayers.add(new Cesium.ImageryLayer(sentinel2, { brightness: 0.55, saturation: 0.35, contrast: 1.15 })) // dimmed so detections stand out
   viewer.scene.setTerrain(Cesium.Terrain.fromWorldTerrain())
   viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync({ style: new Cesium.Cesium3DTileStyle({ color: "color('#8fa3b8', 0.55)" }) }))
 } catch (e) {
   console.warn('Cesium ion unavailable', e)
-  document.getElementById('status').insertAdjacentHTML('afterend', ' <span style="color:#f0c04a">· Cesium token missing or invalid: plain map only (check .env)</span>')
+  document.getElementById('status').insertAdjacentHTML('afterend', ' <span style="color:#f0c04a">· online map unavailable (offline or Cesium token): bundled map only</span>')
 }
 viewer.camera.setView({
   destination: Cesium.Cartesian3.fromDegrees(KAUNAS.lon, KAUNAS.lat - 0.04, 4200),
@@ -48,13 +52,13 @@ function drawCells(cells) {
   const bad = cells.filter(c => c.state !== 'trusted')
   document.getElementById('status').textContent = `${mode === 'sim' ? 'SIMULATION' : 'Real phones'} · ${cells.reduce((s, c) => s + c.devices, 0)} devices in ${cells.length} areas`
   document.getElementById('alerts').innerHTML = bad.length ? bad.map(c =>
-    `<div class="alert ${c.state}"><b>${LABEL[c.state]}</b> · ${c.affected} of ${c.devices} devices<br><span class="muted">${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span>${c.seen?.length ? `<br>📷 camera assist: ${c.seen.join(', ')} seen` : ''}</div>`).join('')
+    `<div class="alert ${c.state}"><b>${LABEL[c.state]}</b> · ${c.affected} of ${c.devices} devices<br><span class="muted">${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span>${c.seen?.length ? `<br>📷 camera assist: ${c.seen.join(', ')} seen` : ''}${c.note ? `<br><span class="muted">🏙 ${c.note}</span>` : ''}</div>`).join('')
     : '<p class="muted">No attacks detected.</p>'
 }
 const stream = new EventSource('/api/stream')
 // Real data is the default view; the simulation is a separate layer you switch to
 let mode = 'real', last = null
-const render = () => { if (!last) return; const l = last[mode]; drawCells(l.cells); drawIntel(l.campaigns, l.alarms); drawSource(l.source) }
+const render = () => { if (!last) return; const l = last[mode]; drawCells(l.cells); drawIntel(l.campaigns, l.alarms); drawSource(l.source); drawStations(l.stations ?? []) }
 function setMode(m) {
   mode = m; document.body.classList.toggle('sim', m === 'sim')
   document.getElementById('mode-real').classList.toggle('on', m === 'real'); document.getElementById('mode-sim').classList.toggle('on', m === 'sim')
@@ -78,6 +82,7 @@ function drawIntel(campaigns, alarms) {
     const seen = a.lat != null && detections.length && (!simDetections || mode === 'sim') ? Object.entries(nearby(detections, a)).map(([k, n]) => `${n} ${k}`).join(', ') : ''
     return `<div class="theft"><b>${a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft'}</b> · ${a.device}<br>
     <span class="muted">${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}.</span>
+    ${a.attribution ? `<br><b>${a.attribution.verdict === 'regional' ? 'Regional interference' : a.attribution.verdict === 'local' ? 'Local: this vehicle only' : 'Cause unclear'}</b> · <span class="muted">${a.attribution.text}</span>` : ''}
     ${seen ? `<br>🛰 imagery within 2 km: ${seen}` : ''}<br><span class="muted">A person confirms before police or an inspector is called.</span></div>` }).join('')
 }
 
@@ -127,6 +132,8 @@ document.getElementById('sim-spoof').onclick = async () => { // same fake point 
 // hazardous-waste truck switches on a jammer near a forest (illegal dumping); imagery shows what is there
 const DUMP = { lat: 54.9585, lon: 23.8010 }
 document.getElementById('sim-waste').onclick = async () => {
+  // other fleet vehicles passing nearby keep a clean signal: evidence that the loss is this truck, not regional interference
+  await Promise.all([0, 1, 2, 3].map(i => post({ device: `SIMULATED-FLEET-${i}`, lat: DUMP.lat + (i - 1.5) * 0.004, lon: DUMP.lon + (i % 2 ? 0.006 : -0.006), state: 'trusted', fired: [] })))
   await post({ device: 'SIMULATED-WASTE-TRUCK-LT219', ...DUMP, state: 'trusted', fired: [], vehicle: true, moving: false, cargo: 'hazardous waste' })
   await post({ device: 'SIMULATED-WASTE-TRUCK-LT219', lat: DUMP.lat + .0006, lon: DUMP.lon + .0009, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true, cargo: 'hazardous waste' })
   const r = (dx, dy) => [DUMP.lon + dx, DUMP.lat + dy]
@@ -146,7 +153,7 @@ document.getElementById('make-cert').onclick = async () => {
   const cert = await (await fetch('/api/certificate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
     vehicle: 'SIMULATED LT-482', trip: 'Kaunas depot to Garliava', segments: [
       { from: '22:05', to: '02:13', verdict: 'verified' },
-      { from: '02:14', to: '02:31', verdict: 'broken', reasons: ['jamming signature', 'GNSS lost while moving'] },
+      { from: '02:14', to: '02:31', verdict: 'broken', reasons: ['jamming signature', 'GNSS lost while moving', ...(lastAlarms.find(a => a.attribution)?.attribution ? [lastAlarms.find(a => a.attribution).attribution.text] : [])] },
       { from: '02:31', to: '02:40', verdict: 'verified' }] }) })).json()
   const blob = new Blob([JSON.stringify(cert, null, 2)], { type: 'application/json' })
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'trip-certificate.json' }); a.click()
@@ -337,3 +344,35 @@ viewer.canvas.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault()
 let pinch = 1
 viewer.canvas.addEventListener('gesturestart', e => { e.preventDefault(); pinch = 1 })
 viewer.canvas.addEventListener('gesturechange', e => { e.preventDefault(); zoom((e.scale - pinch) * 1.5); pinch = e.scale })
+
+// LitPOS reference stations: trusted fixed sensors. Their RINEX files are analysed here in the browser, the verdict sent to the server.
+import { parseRinexSnr, stationInterference } from '../engine/rinex.js'
+let stationE = []
+const ST_COLOR = { clean: '#22b8dd', jammed: '#ff4d55', unknown: '#7d8896', 'no data': '#7d8896' }
+function drawStations(list) {
+  stationE.forEach(e => viewer.entities.remove(e))
+  stationE = list.map(s => viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(s.lon, s.lat),
+    billboard: { image: stationIcon(ST_COLOR[s.state] ?? '#7d8896'), verticalOrigin: Cesium.VerticalOrigin.CENTER, disableDepthTestDistance: Number.POSITIVE_INFINITY, scaleByDistance: new Cesium.NearFarScalar(5e4, 1, 2e6, 0.6) },
+    label: { text: `${s.code} · ${s.state}`, font: '11px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+      pixelOffset: new Cesium.Cartesian2(0, 16), disableDepthTestDistance: Number.POSITIVE_INFINITY, scaleByDistance: new Cesium.NearFarScalar(5e4, 1, 2e6, 0.5) } }))
+  const el = document.getElementById('stations-out')
+  if (el) el.innerHTML = list.map(s => `<div class="small">${s.code} (${s.name}${s.approximate ? ', approx. position' : ''}): <b style="color:${ST_COLOR[s.state]}">${s.state}</b>${s.periods?.length ? ` · ${s.periods.map(p => `${new Date(p.from).toISOString().slice(11, 16)}–${new Date(p.to).toISOString().slice(11, 16)} UTC, L1 −${p.maxDrop} dB`).join('; ')}` : ''}</div>`).join('')
+}
+const iconCache = {}
+function stationIcon(color) { // a small square: fixed reference station
+  if (iconCache[color]) return iconCache[color]
+  const c = document.createElement('canvas'); c.width = c.height = 14; const g = c.getContext('2d')
+  g.fillStyle = color; g.fillRect(2, 2, 10, 10); g.strokeStyle = '#000'; g.lineWidth = 1.5; g.strokeRect(2, 2, 10, 10)
+  return (iconCache[color] = c.toDataURL())
+}
+document.getElementById('rinex-file').onchange = async e => {
+  const out = document.getElementById('rinex-out')
+  for (const f of e.target.files) {
+    const r = parseRinexSnr(await f.text()), s = stationInterference(r.epochs)
+    const code = (r.marker || f.name).slice(0, 4).toUpperCase()
+    if (!r.epochs.length) { out.innerHTML += `<p class="muted">${f.name}: no L1 signal-strength (S1) values found. Hatanaka files need crx2rnx first.</p>`; continue }
+    const res = await (await fetch('/api/station', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, state: s.state, periods: s.periods, baseline: s.baseline, ...(r.position ?? {}) }) })).json()
+    out.innerHTML += `<p class="small">${code}: ${r.epochs.length} epochs, quiet level ${s.baseline} dB-Hz → <b>${s.state}</b>${res.error ? ` (server: ${res.error})` : ''}</p>`
+  }
+}

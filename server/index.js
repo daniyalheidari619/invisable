@@ -16,6 +16,8 @@ import { ReportVerifier } from './signing.js'
 import { locateSource } from '../engine/source.js'
 import { parseCsv, analyseAircraft, locateSourcesFromAircraft, fromStateVectors } from '../engine/aircraft.js'
 import { readdirSync } from 'node:fs'
+import { STATIONS } from './stations.js'
+import { attribute } from './attribution.js'
 
 const PORT = +process.env.PORT || 8787
 const store = new CellStore({ minDevices: +process.env.MIN_DEVICES || 1 })
@@ -45,7 +47,10 @@ const layer = simulated => {
   // source estimate from jammed areas (cell centres; trusted areas count as unaffected)
   const source = cells.some(c => c.state === 'jammed') ? locateSource(cells.map(c => ({ lat: (c.south + c.north) / 2, lon: (c.west + c.east) / 2,
     devices: c.devices, affected: c.state === 'jammed' ? c.affected : 0 }))) : null
-  return { cells, source, campaigns: log.campaigns(), alarms: alarms.filter(a => a.simulated === simulated).slice(-5) }
+  const st = simulated ? [] : STATIONS // station data is real; never mixed into the simulation
+  const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(a => ({ ...a,
+    attribution: a.lat != null ? attribute({ device: a.device, lat: a.lat, lon: a.lon, simulated }, store.reports, st) : null }))
+  return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st }
 }
 const snapshot = () => ({ real: layer(false), sim: layer(true) })
 const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`; for (const c of clients) c.write(msg) }
@@ -95,6 +100,16 @@ export const server = http.createServer((req, res) => {
     const alarm = theftAlarm(r, lastTrustedCell.get(r.device))
     if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push({ ...alarm, simulated: r.simulated === true })
     broadcast(); json(res, { ok: true })
+  })
+  // A reference station's verdict, worked out in the browser from its RINEX file (engine/rinex.js)
+  if (req.method === 'POST' && req.url === '/api/station') return readJson(req, s => {
+    const ok = s && typeof s.code === 'string' && s.code.length <= 9 && ['clean', 'jammed', 'unknown'].includes(s.state) && Array.isArray(s.periods)
+    if (!ok) return json(res, { error: 'invalid station result' }, 400)
+    let st = STATIONS.find(x => x.code === s.code.toUpperCase())
+    if (!st) { if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return json(res, { error: 'unknown station: needs lat/lon' }, 400); st = { code: s.code.toUpperCase(), name: s.code, approximate: false }; STATIONS.push(st) }
+    Object.assign(st, { state: s.state, periods: s.periods.slice(0, 50), baseline: s.baseline ?? null },
+      Number.isFinite(s.lat) && Number.isFinite(s.lon) ? { lat: s.lat, lon: s.lon, approximate: false } : {})
+    broadcast(); json(res, { ok: true, station: st })
   })
   if (req.method === 'POST' && req.url === '/api/certificate') return readJson(req, t => {
     if (!t || !Array.isArray(t.segments) || !t.segments.length) return json(res, { error: 'trip needs segments' }, 400)

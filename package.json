@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "node --test \"engine/**/*.test.js\" \"server/**/*.test.js\" \"src/**/*.test.js\"",
     "start": "node server/index.js",
-    "server": "node server/index.js"
+    "server": "node server/index.js",
+    "check": "node tools/check_recording.mjs",
+    "demo": "vite build && node server/index.js"
   },
   "dependencies": {
     "@tensorflow-models/coco-ssd": "^2.2.3",

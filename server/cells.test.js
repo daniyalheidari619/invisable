@@ -39,3 +39,13 @@ test('one network counts as at most a few devices, so it cannot flip an area alo
   ;['d', 'e'].forEach(d => s.add(at(d, 'trusted'), 2, 'other'))
   assert.equal(s.cells(2)[0].state, 'trusted') // with more independent phones the attacker is outvoted
 })
+
+test('Copernicus built-up rule: one phone losing its fix in Kaunas old town is amber; two phones agreeing is red', () => {
+  const s = new CellStore(), now = Date.now(), lost = d => ({ device: d, lat: 54.8972, lon: 23.912, state: 'jammed', fired: ['fix_lost'] })
+  s.add(lost('A'), now)
+  const one = s.cells(now)[0]
+  assert.equal(one.state, 'uncertain'); assert.ok(one.builtUp >= 0.5); assert.match(one.note, /built-up/)
+  s.add(lost('B'), now)
+  assert.equal(s.cells(now)[0].state, 'jammed')
+  s.add({ device: 'C', lat: 54.8972, lon: 23.912, state: 'jammed', fired: ['cn0_collapse'] }, now) // signal collapse is not explained by buildings
+})

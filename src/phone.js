@@ -32,8 +32,11 @@ function evaluate() {
   const lostFor = lastFixAt ? (now - lastFixAt) / 1000 : 0
   const lost = failures >= 2 && lostFor > 10
   const accuracyBad = last && goodAccuracy && last.accuracyM > Math.max(100, goodAccuracy * 5)
+  // Satellite fixes carry an altitude; Wi-Fi / cell-tower fixes do not. Altitude gone on the last 3 fixes = satellites lost,
+  // the phone is only guessing from the network (this is what happens in a metal box near a Wi-Fi router).
+  const networkOnly = fixes.length >= 6 && fixes.slice(-3).every(f => f.alt == null) && fixes.slice(0, -3).some(f => f.alt != null)
   const results = [
-    { id: 'fix_lost', fired: lost || !!accuracyBad, detail: lost ? `no position for ${Math.round(lostFor)} s` : accuracyBad ? `accuracy fell to ${Math.round(last.accuracyM)} m` : '' },
+    { id: 'fix_lost', fired: lost || !!accuracyBad || networkOnly, detail: lost ? `no position for ${Math.round(lostFor)} s` : accuracyBad ? `accuracy fell to ${Math.round(last.accuracyM)} m` : networkOnly ? 'satellite fix lost, network position only' : '' },
     impossibleJump(fixes), motionMismatch(fixes, stillSeconds()),
   ]
   return verdict(results)
@@ -59,6 +62,9 @@ async function tick() {
 $('start').onclick = async () => {
   $('start').remove()
   key = await newDeviceKey()
+  // keep the screen on: a locked phone stops the page, and the test (phone shut in a box) would silently end
+  const keepAwake = () => navigator.wakeLock?.request('screen').catch(() => {})
+  keepAwake(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake() })
   if (typeof DeviceMotionEvent?.requestPermission === 'function') await DeviceMotionEvent.requestPermission().catch(() => {}) // iPhone
   addEventListener('devicemotion', e => {
     const a = e.accelerationIncludingGravity; if (!a) return
@@ -68,7 +74,7 @@ $('start').onclick = async () => {
   // which would look like a lost fix.) Repeated timeouts = signal really lost, e.g. phone in a metal tin.
   const onFix = p => {
     lastFixAt = Date.now(); failures = 0
-    const f = { t: p.timestamp, lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy }
+    const f = { t: p.timestamp, lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy, alt: p.coords.altitude }
     if (!fixes.length || f.t !== fixes.at(-1).t) { fixes.push(f); if (fixes.length > 120) fixes.shift() }
     if (f.accuracyM < 50) goodAccuracy = goodAccuracy ? Math.min(goodAccuracy, f.accuracyM) : f.accuracyM
   }

@@ -1,8 +1,23 @@
 # inVisable
 
-**inVisable turns everyday phones into a live network that detects GPS jamming and spoofing, warns the vehicles and drones affected, and helps authorities find the attacker.**
+**When a vehicle's position goes dark or jumps, inVisable says within seconds whether it was regional interference or that vehicle alone, and gives proof backed by Galileo.** Phones and fleet trackers form the sensor network; reference stations and aircraft data cross-check it.
 
 CASSINI Hackathon, Kaunas, 27–29 November 2026 · Challenge 1: cybersecurity for space-based strategic enablers.
+
+**Live demo:** https://web-production-f3bdbf24.up.railway.app · press **▶ Demo** for a 5-step tour.
+
+## What it does
+
+| | |
+|---|---|
+| **Detect** | Per-second checks on a phone: signal collapse, Doppler vs distance, clock jump, time offset, GPS vs Galileo, L1 vs L5/E5, EGNOS. Two independent signs are needed before it says "spoofed". |
+| **Decide** | Green / amber / red with advice ("use Galileo only", "switch to L5"); red means a human decides. An estimated position with a growing error bridges outages. |
+| **Attribute** | "Regional or this vehicle?" from other devices nearby and LitPOS reference stations. A Bayesian estimate of where the source is. |
+| **Prove** | Signed trip certificates anyone can verify; campaigns exported as STIX 2.1 for CERTs. |
+
+**EU space data used:** Galileo (second constellation, OSNMA authentication where the phone supports it), EGNOS (extra signal evidence), Copernicus (Sentinel-2 base map; ESA WorldCover land cover to avoid false alarms in dense built-up areas), DestinE GeoAI (object detection on aerial imagery).
+
+**Real vs simulated:** the aircraft layer uses real OpenSky data (10 Nov 2026). The phone crowd, attacks and trip certificate in the demo are simulated and labelled SIMULATED. OSNMA has not yet been run on our own phones.
 
 ## Run it
 
@@ -12,7 +27,11 @@ cp .env.example .env   # add your Cesium ion token
 npm run server         # report server on :8787
 npm run dev            # dashboard: open the printed localhost link
 npm test               # engine and server tests
+npm run demo           # build + one server on :8787 (works with no internet)
+npm run check -- <GnssLogger file>   # verdict summary for a recording
 ```
+
+**Deploy:** any Node host; `npm run build` then `npm start`. Set `VITE_CESIUM_ION_TOKEN` at build time and `CERT_KEY_FILE` to a path on a persistent disk so certificates stay valid across restarts.
 
 **Phones:** run `HTTPS=1 npm run dev`, then open `https://<laptop-ip>:5173/phone.html` on a phone on the same Wi-Fi (accept the certificate warning). Browsers only allow location and motion sensors over HTTPS.
 
@@ -60,6 +79,9 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Copernicus land cover (ESA WorldCover 2021, CC BY 4.0, `tools/builtup.py` → `server/builtup.json`): one phone losing its fix in a dense built-up area is amber until a second device agrees
 - [x] Offline demo: `npm run demo` (build + server on one port); with no internet the map falls back to Cesium's bundled imagery
 - [x] `npm run check -- <GnssLogger file>`: verdict summary, signals, AGC, Galileo nav messages, OSNMA if installed
+- [x] Guided demo (▶ Demo), panel tabs, one alert card per incident, clean simulation per demo run
+- [x] Phone test support: screen stays on, satellite-loss detection when the phone falls back to network position, and a "Recent phone events" log built from saved reports
+- [x] Signing key kept on disk (`CERT_KEY_FILE`) so certificates survive restarts
 
 ## Rules we follow
 

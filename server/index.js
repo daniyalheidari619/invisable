@@ -18,11 +18,12 @@ import { parseCsv, analyseAircraft, locateSourcesFromAircraft, fromStateVectors 
 import { readdirSync } from 'node:fs'
 import { STATIONS } from './stations.js'
 import { attribute } from './attribution.js'
+import { DeviceEvents } from './events.js'
 
 const PORT = +process.env.PORT || 8787
 const store = new CellStore({ minDevices: +process.env.MIN_DEVICES || 1 })
 const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], lastTrustedCell = new Map(), verifier = new ReportVerifier()
-const clients = new Set()
+const clients = new Set(), phoneEvents = new DeviceEvents()
 // Real aircraft (OpenSky state vectors, CSV kept out of git in data/raw/). Analysed once at start.
 const aircraftFile = process.env.OPENSKY_CSV || (existsSync('data/raw') && readdirSync('data/raw').filter(f => /^opensky.*\.csv$/.test(f)).map(f => join('data/raw', f))[0])
 const withEstimates = (file, rows) => { const a = analyseAircraft(rows); return { file, aircraft: a, estimates: locateSourcesFromAircraft(a) } }
@@ -50,7 +51,7 @@ const layer = simulated => {
   const st = simulated ? [] : STATIONS // station data is real; never mixed into the simulation
   const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(a => ({ ...a,
     attribution: a.lat != null ? attribute({ device: a.device, lat: a.lat, lon: a.lon, simulated }, store.reports, st) : null }))
-  return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st }
+  return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st, events: simulated ? [] : phoneEvents.events }
 }
 const snapshot = () => ({ real: layer(false), sim: layer(true) })
 const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`; for (const c of clients) c.write(msg) }
@@ -96,6 +97,7 @@ export const server = http.createServer((req, res) => {
     const net = networkOf(req)
     if (r.simulated !== true) { const why = await verifier.check(r, Date.now(), net); if (why) return json(res, { error: why }, why.startsWith('too') ? 429 : 401) }
     store.add(r, r.simulated === true ? Date.now() : Math.min(r.t, Date.now()), net) // queued reports keep the time they were measured
+    if (r.simulated !== true) phoneEvents.add(r, Math.min(r.t, Date.now()))
     if (r.state === 'trusted') lastTrustedCell.set(r.device, cellOf(r.lat, r.lon))
     const alarm = theftAlarm(r, lastTrustedCell.get(r.device))
     if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push({ ...alarm, simulated: r.simulated === true })

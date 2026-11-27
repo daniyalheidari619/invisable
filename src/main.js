@@ -97,6 +97,9 @@ function drawIntel(campaigns, alarms) {
     <span class="muted">${c.fakePosition ? `All pushed to the same fake position ${c.fakePosition.lat.toFixed(3)}, ${c.fakePosition.lon.toFixed(3)}` : 'Simultaneous jamming'}<br>
     ${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span></div>`).join('')
   lastAlarms = alarms
+  const ev = last?.[mode]?.events ?? [], hms = t => new Date(t).toLocaleTimeString()
+  document.getElementById('events').innerHTML = ev.length ? '<h3 style="margin-top:12px">Recent phone events</h3>' + [...ev].reverse().map(e =>
+    `<div class="alert ${e.state}"><b>Phone ${e.device}… ${LABEL[e.state] ?? e.state}</b> · ${hms(e.from)}–${hms(e.to)} (${Math.round((e.to - e.from) / 1000)} s)${e.late ? '<br><span class="muted">reports were saved on the phone and arrived after it reconnected</span>' : ''}</div>`).join('') : ''
   document.getElementById('alarms').innerHTML = alarms.map(a => {
     const seen = a.lat != null && detections.length && (!simDetections || mode === 'sim') ? Object.entries(nearby(detections, a)).map(([k, n]) => `${n} ${k}`).join(', ') : ''
     return `<div class="theft"><b>${a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft'}</b> · ${a.device}<br>

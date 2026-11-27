@@ -12,11 +12,18 @@ const LABEL = { uncertain: 'Uncertain', jammed: 'GPS jamming', spoofed: 'GPS spo
 const viewer = new Cesium.Viewer('globe', {
   baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
   navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
-  terrain: Cesium.Terrain.fromWorldTerrain(),
-  // Copernicus Sentinel-2 imagery (Cesium ion asset 3954) as the base map
-  baseLayer: Cesium.ImageryLayer.fromProviderAsync(Cesium.IonImageryProvider.fromAssetId(3954)),
+  // plain OpenStreetMap first, so the map works even without a valid Cesium token; Sentinel-2 + 3D are added on top below
+  baseLayer: new Cesium.ImageryLayer(new Cesium.OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' })),
 })
-viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync())
+try {
+  // Copernicus Sentinel-2 imagery (Cesium ion asset 3954), world terrain and 3D buildings need the Cesium ion token
+  viewer.imageryLayers.add(Cesium.ImageryLayer.fromProviderAsync(Cesium.IonImageryProvider.fromAssetId(3954)))
+  viewer.scene.setTerrain(Cesium.Terrain.fromWorldTerrain())
+  viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync())
+} catch (e) {
+  console.warn('Cesium ion unavailable', e)
+  document.getElementById('status').insertAdjacentHTML('afterend', ' <span style="color:#f0c04a">· Cesium token missing or invalid: plain map only (check .env)</span>')
+}
 viewer.camera.setView({
   destination: Cesium.Cartesian3.fromDegrees(KAUNAS.lon, KAUNAS.lat - 0.04, 4200),
   orientation: { heading: 0, pitch: Cesium.Math.toRadians(-45), roll: 0 },

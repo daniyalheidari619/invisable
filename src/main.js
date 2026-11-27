@@ -53,6 +53,7 @@ function setMode(m) {
   document.getElementById('sim-tools').hidden = m !== 'sim'
   if (track) track.show = m === 'real'
   if (truthE) truthE.show = m === 'sim'
+  document.getElementById('show-aircraft').hidden = m !== 'real'; if (m === 'sim' && aircraftE.length) hideAircraft()
   render()
 }
 stream.onmessage = m => { last = JSON.parse(m.data); render() }
@@ -182,6 +183,32 @@ function drawSource(src) {
     <span class="muted">${src.lat.toFixed(4)}, ${src.lon.toFixed(4)} · 68 % within ${src.within68M} m · affects about ${src.rangeM} m around it.
     Next step: RF direction finding or a camera check by the authority.</span></div>`
 }
+// Real aircraft: the same checks on ADS-B data (OpenSky), plus a jammer estimate from which aircraft are affected
+let aircraftE = []
+document.getElementById('show-aircraft').onclick = async () => {
+  if (aircraftE.length) return hideAircraft()
+  const r = await (await fetch('/api/aircraft')).json(), panel = document.getElementById('aircraft')
+  if (r.error) { panel.innerHTML = `<p class="muted">${r.error}</p>`; return }
+  for (const a of r.aircraft) aircraftE.push(viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(a.lon, a.lat, 10000),
+    point: { pixelSize: a.state === 'trusted' ? 5 : 9, color: Cesium.Color.fromCssColorString(COLORS[a.state]), outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
+    description: `${a.callsign}: ${a.state}${a.why.length ? ' · ' + a.why.join(', ') : ''}`,
+    label: a.state === 'trusted' ? undefined : { text: a.callsign, font: '11px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
+      style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -12), scaleByDistance: new Cesium.NearFarScalar(2e5, 1, 2e6, 0.4) } }))
+  const e = r.estimate
+  if (e) aircraftE.push(viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(e.lon, e.lat),
+    ellipse: { semiMajorAxis: e.within68M, semiMinorAxis: e.within68M, material: Cesium.Color.fromCssColorString('#ffc94a').withAlpha(0.2), outline: true, outlineColor: Cesium.Color.fromCssColorString('#ffc94a'), height: 0 },
+    label: { text: `Likely interference source (68 % within ${Math.round(e.within68M / 1000)} km)`, font: '600 13px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE } }))
+  const n = s => r.aircraft.filter(a => a.state === s).length
+  panel.innerHTML = `<div class="campaign"><b>Real aircraft · ${r.file}</b><br><span class="muted">${r.aircraft.length} aircraft: ${n('spoofed')} spoofed, ${n('jammed')} jammed, ${n('uncertain')} uncertain.
+    Checks: impossible speed, GNSS vs barometric altitude, frozen position.${e ? ` Estimated source ${e.lat.toFixed(2)}, ${e.lon.toFixed(2)}, 68 % within ${Math.round(e.within68M / 1000)} km.` : ''}</span></div>`
+  document.getElementById('show-aircraft').textContent = 'Hide aircraft'
+  viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(22.5, 56, 1600000) }) // top-down over Lithuania, Kaliningrad and the Gulf of Finland
+}
+function hideAircraft() {
+  aircraftE.forEach(e => viewer.entities.remove(e)); aircraftE = []
+  document.getElementById('aircraft').innerHTML = ''; document.getElementById('show-aircraft').textContent = 'Show real aircraft (OpenSky)'
+}
+
 function showTruth(p) { // simulation only: where the hidden jammer really was, to compare with the estimate
   if (truthE) viewer.entities.remove(truthE)
   truthE = viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat), point: { pixelSize: 9, color: Cesium.Color.WHITE, disableDepthTestDistance: Number.POSITIVE_INFINITY },

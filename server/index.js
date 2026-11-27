@@ -14,11 +14,16 @@ import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
 import { theftAlarm } from './theft.js'
 import { ReportVerifier } from './signing.js'
 import { locateSource } from '../engine/source.js'
+import { parseCsv, analyseAircraft, locateFromAircraft } from '../engine/aircraft.js'
+import { readdirSync } from 'node:fs'
 
 const PORT = +process.env.PORT || 8787
 const store = new CellStore({ minDevices: +process.env.MIN_DEVICES || 1 })
 const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], lastTrustedCell = new Map(), verifier = new ReportVerifier()
 const clients = new Set()
+// Real aircraft (OpenSky state vectors, CSV kept out of git in data/raw/). Analysed once at start.
+const aircraftFile = process.env.OPENSKY_CSV || (existsSync('data/raw') && readdirSync('data/raw').filter(f => /^opensky.*\.csv$/.test(f)).map(f => join('data/raw', f))[0])
+const aircraft = aircraftFile ? (() => { const a = analyseAircraft(parseCsv(readFileSync(aircraftFile, 'utf8'))); return { file: aircraftFile.split('/').pop(), aircraft: a, estimate: locateFromAircraft(a) } })() : null
 const layer = simulated => {
   const cells = store.cells(Date.now(), { simulated }), log = intel[simulated ? 'sim' : 'real']
   log.update(cells, store.reports.filter(r => r.simulated === simulated))
@@ -88,6 +93,7 @@ export const server = http.createServer((req, res) => {
   }
   if (req.url === '/api/public-key') { res.setHeader('content-type', 'text/plain'); return res.end(publicKeyPem) }
   if (req.url === '/api/cells') return json(res, snapshot())
+  if (req.url === '/api/aircraft') return aircraft ? json(res, aircraft) : json(res, { error: 'no OpenSky file in data/raw/' }, 404)
   if (req.url === '/api/stix') { res.setHeader('content-disposition', 'attachment; filename="invisable-stix.json"'); return json(res, intel.real.stix()) } // only real incidents go to CERTs
   if (req.url === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })

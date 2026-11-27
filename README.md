@@ -50,9 +50,14 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Band check: L1/E1 jammed while L5/E5 is clean → amber, "switch to L5/E5"
 - [x] Bridge: estimated position from the last trusted fix, with a growing error radius
 - [x] Works offline: phone keeps signed reports and sends them when the network returns (server accepts up to 30 min late)
+- [x] Real-data test on aircraft (OpenSky ADS-B): impossible speed, GNSS vs barometric altitude, frozen position; jammer estimate from which aircraft are affected
 
 ## Rules we follow
 
 - No keys in git: tokens live in `.env`.
 - We never transmit on GNSS frequencies; attacks are simulated or come from public recordings.
 - Equipment and places only: no faces or number plates in any data.
+
+## Real aircraft data (optional)
+
+Put an OpenSky state-vector CSV (columns `snapshot_time, icao24, callsign, time_position, last_contact, lat, lon, velocity_ms, geo_minus_baro_m, on_ground`) in `data/raw/` (not committed), or point `OPENSKY_CSV` at it, then press **Show real aircraft** on the map. Data: The OpenSky Network, https://opensky-network.org (non-commercial research use).

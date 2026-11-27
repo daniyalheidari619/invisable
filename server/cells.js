@@ -20,14 +20,15 @@ export class CellStore {
   add(r, now = Date.now()) {
     // keep only the cell, not the exact position
     // the fake position a spoofer pushed the phone to is attacker data, not the user's location
-    this.reports.push({ device: r.device, cell: cellOf(r.lat, r.lon), state: r.state, fired: r.fired ?? [], fake: r.fake ?? null, t: now })
+    this.reports.push({ device: r.device, cell: cellOf(r.lat, r.lon), state: r.state, fired: r.fired ?? [], fake: r.fake ?? null, simulated: r.simulated === true, t: now })
     this.prune(now)
   }
   prune(now = Date.now()) { this.reports = this.reports.filter(r => now - r.t <= this.windowMs) }
-  cells(now = Date.now()) {
+  // real and simulated reports never mix: each map layer only sees its own
+  cells(now = Date.now(), { simulated = false } = {}) {
     this.prune(now)
     const by = new Map()
-    for (const r of this.reports) {
+    for (const r of this.reports.filter(r => r.simulated === simulated)) {
       if (!by.has(r.cell)) by.set(r.cell, new Map())
       by.get(r.cell).set(r.device, r) // latest report per device
     }

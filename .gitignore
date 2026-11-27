@@ -8,3 +8,5 @@ data/raw/
 *.tif
 *.tiff
 dist/
+tools/osnmalib/
+tools/.venv/

@@ -13,3 +13,7 @@ button:hover { border-color: #22b8dd; }
 .campaign { border: 1px solid #c03cff; border-radius: 6px; padding: 8px; margin: 8px 0; background: rgba(192, 60, 255, .08); }
 .theft { border: 1px solid #ff4d55; border-radius: 6px; padding: 8px; margin: 8px 0; background: rgba(255, 77, 85, .12); }
 a { color: #22b8dd; }
+.toggle { margin-left: 10px; } .toggle button { margin: 0; padding: 3px 9px; font-size: 12px; border-radius: 0; }
+.toggle button:first-child { border-radius: 6px 0 0 6px; } .toggle button:last-child { border-radius: 0 6px 6px 0; }
+.toggle button.on { background: #22b8dd; color: #04121a; border-color: #22b8dd; }
+body.sim #bar { outline: 2px dashed #ffd24a; } body.sim .toggle button.on { background: #ffd24a; border-color: #ffd24a; }

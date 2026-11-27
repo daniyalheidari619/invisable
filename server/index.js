@@ -7,12 +7,18 @@ import { CellStore, validReport, cellOf } from './cells.js'
 import { IncidentLog } from './intel.js'
 import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
 import { theftAlarm } from './theft.js'
+import { ReportVerifier } from './signing.js'
 
 const PORT = +process.env.PORT || 8787
 const store = new CellStore({ minDevices: +process.env.MIN_DEVICES || 1 })
-const intel = new IncidentLog(), alarms = [], lastTrustedCell = new Map()
+const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], lastTrustedCell = new Map(), verifier = new ReportVerifier()
 const clients = new Set()
-const snapshot = () => { const cells = store.cells(); intel.update(cells, store.reports); return { cells, campaigns: intel.campaigns(), alarms: alarms.slice(-5) } }
+const layer = simulated => {
+  const cells = store.cells(Date.now(), { simulated }), log = intel[simulated ? 'sim' : 'real']
+  log.update(cells, store.reports.filter(r => r.simulated === simulated))
+  return { cells, campaigns: log.campaigns(), alarms: alarms.filter(a => a.simulated === simulated).slice(-5) }
+}
+const snapshot = () => ({ real: layer(false), sim: layer(true) })
 const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`; for (const c of clients) c.write(msg) }
 
 const readJson = (req, cb) => {
@@ -25,12 +31,14 @@ const json = (res, v, code = 200) => { res.statusCode = code; res.setHeader('con
 export const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*')
   if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Headers', 'content-type'); return res.end() }
-  if (req.method === 'POST' && req.url === '/api/report') return readJson(req, r => {
+  if (req.method === 'POST' && req.url === '/api/report') return readJson(req, async r => {
     if (!validReport(r)) return json(res, { error: 'invalid report' }, 400)
+    // simulated demo reports go only to the simulation layer; real reports must be signed, fresh and not replayed
+    if (r.simulated !== true) { const why = await verifier.check(r); if (why) return json(res, { error: why }, 401) }
     store.add(r)
     if (r.state === 'trusted') lastTrustedCell.set(r.device, cellOf(r.lat, r.lon))
     const alarm = theftAlarm(r, lastTrustedCell.get(r.device))
-    if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push(alarm)
+    if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push({ ...alarm, simulated: r.simulated === true })
     broadcast(); json(res, { ok: true })
   })
   if (req.method === 'POST' && req.url === '/api/certificate') return readJson(req, t => {
@@ -39,8 +47,8 @@ export const server = http.createServer((req, res) => {
   })
   if (req.method === 'POST' && req.url === '/api/verify') return readJson(req, c => json(res, { valid: !!c && verifyCertificate(c) }))
   if (req.url === '/api/public-key') { res.setHeader('content-type', 'text/plain'); return res.end(publicKeyPem) }
-  if (req.url === '/api/cells') return json(res, store.cells())
-  if (req.url === '/api/stix') { res.setHeader('content-disposition', 'attachment; filename="invisable-stix.json"'); return json(res, intel.stix()) }
+  if (req.url === '/api/cells') return json(res, snapshot())
+  if (req.url === '/api/stix') { res.setHeader('content-disposition', 'attachment; filename="invisable-stix.json"'); return json(res, intel.real.stix()) } // only real incidents go to CERTs
   if (req.url === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
     res.write(`data: ${JSON.stringify(snapshot())}\n\n`); clients.add(res); req.on('close', () => clients.delete(res)); return

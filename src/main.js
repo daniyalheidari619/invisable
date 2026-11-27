@@ -38,13 +38,23 @@ function drawCells(cells) {
     e.rectangle.material = color.withAlpha(c.state === 'trusted' ? 0.18 : 0.45)
   }
   const bad = cells.filter(c => c.state !== 'trusted')
-  document.getElementById('status').textContent = `Kaunas · ${cells.reduce((s, c) => s + c.devices, 0)} devices in ${cells.length} areas`
+  document.getElementById('status').textContent = `${mode === 'sim' ? 'SIMULATION' : 'Real phones'} · ${cells.reduce((s, c) => s + c.devices, 0)} devices in ${cells.length} areas`
   document.getElementById('alerts').innerHTML = bad.length ? bad.map(c =>
     `<div class="alert ${c.state}"><b>${LABEL[c.state]}</b> · ${c.affected} of ${c.devices} devices<br><span class="muted">${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span></div>`).join('')
     : '<p class="muted">No attacks detected.</p>'
 }
 const stream = new EventSource('/api/stream')
-stream.onmessage = m => { const d = JSON.parse(m.data); drawCells(d.cells); drawIntel(d.campaigns, d.alarms) }
+// Real data is the default view; the simulation is a separate layer you switch to
+let mode = 'real', last = null
+const render = () => { if (!last) return; const l = last[mode]; drawCells(l.cells); drawIntel(l.campaigns, l.alarms) }
+function setMode(m) {
+  mode = m; document.body.classList.toggle('sim', m === 'sim')
+  document.getElementById('mode-real').classList.toggle('on', m === 'real'); document.getElementById('mode-sim').classList.toggle('on', m === 'sim')
+  document.getElementById('sim-tools').hidden = m !== 'sim'
+  if (track) track.show = m === 'real'
+  render()
+}
+stream.onmessage = m => { last = JSON.parse(m.data); render() }
 stream.onerror = () => { document.getElementById('status').textContent = 'Kaunas · report server offline (npm run server)' }
 
 // Module 7 + 9 panels: campaigns and theft alarms
@@ -57,6 +67,8 @@ function drawIntel(campaigns, alarms) {
 }
 
 // Demo: simulated devices. Every simulated report is marked so it is never mistaken for real data.
+document.getElementById('mode-real').onclick = () => setMode('real')
+document.getElementById('mode-sim').onclick = () => setMode('sim')
 const post = r => fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...r, simulated: true }) })
 async function simulateArea(centre, prefix, state, fired, fake) {
   for (let i = 0; i < 4; i++) await post({ device: `SIMULATED-${prefix}${i}`, lat: centre.lat + (Math.random() - .5) * 0.004, lon: centre.lon + (Math.random() - .5) * 0.006, state, fired, fake })
@@ -90,9 +102,11 @@ import { parseGnssLogger } from '../engine/gnsslogger.js'
 import { analyse } from '../engine/analyse.js'
 import { simulate } from '../engine/simulate.js'
 
-function showAnalysis(epochs, label) {
+let track = null
+function showAnalysis(epochs, label, fixes = []) {
   if (!epochs.length) { document.getElementById('analysis').innerHTML = '<p class="muted">No satellite measurements found in this file.</p>'; return }
   const { timeline, summary } = analyse(epochs)
+  drawTrack(fixes, timeline)
   const W = 270, H = 60, maxC = Math.max(50, ...timeline.map(x => x.medianCn0))
   const pts = timeline.map((x, i) => `${(i / Math.max(1, timeline.length - 1)) * W},${H - (x.medianCn0 / maxC) * (H - 12)}`).join(' ')
   const bars = timeline.map((x, i) => `<rect x="${(i / timeline.length) * W}" y="${H - 8}" width="${W / timeline.length + 0.5}" height="8" fill="${COLORS[x.state]}"/>`).join('')
@@ -104,6 +118,21 @@ function showAnalysis(epochs, label) {
     ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}`
 }
 document.getElementById('log').onchange = async e => {
-  const f = e.target.files[0]; if (f) showAnalysis(parseGnssLogger(await f.text()).epochs, f.name)
+  const f = e.target.files[0]; if (!f) return
+  const { epochs, fixes } = parseGnssLogger(await f.text()); setMode('real'); showAnalysis(epochs, f.name, fixes)
 }
-document.getElementById('demo-log').onclick = () => showAnalysis(simulate({ scenario: 'spoofing', seconds: 90, attackAt: 45 }), 'SIMULATED spoofing recording')
+document.getElementById('demo-log').onclick = () => { setMode('sim'); showAnalysis(simulate({ scenario: 'spoofing', seconds: 90, attackAt: 45 }), 'SIMULATED spoofing recording') }
+
+// The recording's own GPS positions, each coloured by the verdict of the nearest second
+function drawTrack(fixes, timeline) {
+  if (track) { viewer.entities.remove(track); track = null }
+  const pts = fixes.filter(f => Number.isFinite(f.lat) && Number.isFinite(f.lon) && f.provider !== 'NLP')
+  if (pts.length < 2 || !timeline.length) return
+  const stateAt = t => timeline.reduce((best, x) => Math.abs(x.t - t) < Math.abs(best.t - t) ? x : best).state
+  track = new Cesium.Entity()
+  viewer.entities.add(track)
+  for (let i = 1; i < pts.length; i++) viewer.entities.add({ parent: track, polyline: {
+    positions: Cesium.Cartesian3.fromDegreesArray([pts[i - 1].lon, pts[i - 1].lat, pts[i].lon, pts[i].lat]),
+    width: 6, clampToGround: true, material: Cesium.Color.fromCssColorString(COLORS[stateAt(pts[i].t)]) } })
+  viewer.flyTo(track, { duration: 1.5 })
+}

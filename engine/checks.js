@@ -17,10 +17,11 @@ export function cn0Collapse(hist, { baselineS = 30, dropDb = 10, minSats = 4 } =
 }
 
 // Spoofing: a single transmitter gives every satellite almost the same strength. Real skies vary by elevation.
-export function cn0Uniform(hist, { maxStdDb = 1.5, minSats = 6 } = {}) {
+// Only meaningful for strong signals: under jamming every signal is weak and can look equally flat.
+export function cn0Uniform(hist, { maxStdDb = 1.5, minSats = 6, minMedianDb = 30 } = {}) {
   const sats = hist.at(-1).sats.filter(s => s.cn0 > 0)
-  const s = sats.length ? std(sats.map(x => x.cn0)) : NaN
-  return { id: 'cn0_uniform', fired: sats.length >= minSats && s < maxStdDb, value: +s.toFixed(2), detail: `C/N0 spread ${s.toFixed(2)} dB across ${sats.length} satellites` }
+  const s = sats.length ? std(sats.map(x => x.cn0)) : NaN, med = sats.length ? median(sats.map(x => x.cn0)) : 0
+  return { id: 'cn0_uniform', fired: sats.length >= minSats && med >= minMedianDb && s < maxStdDb, value: +s.toFixed(2), detail: `C/N0 spread ${s.toFixed(2)} dB across ${sats.length} satellites` }
 }
 
 // Spoofing by delayed replay: Doppler (range rate) and the change in measured range stop agreeing.

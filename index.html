@@ -8,14 +8,16 @@
 </head>
 <body>
   <div id="globe"></div>
-  <header id="bar"><b>in<span>V</span>isable</b> · GNSS trust map · <span id="status">loading…</span></header>
+  <header id="bar"><b>in<span>V</span>isable</b> · GNSS trust map · <span id="status">loading…</span>
+    <span class="toggle"><button id="mode-real" class="on">Real data</button><button id="mode-sim">Simulation</button></span></header>
   <aside id="panel">
     <h3>Alerts</h3>
     <div id="alerts"><p class="muted">No attacks detected.</p></div>
     <div id="campaigns"></div>
     <div id="alarms"></div>
-    <button id="sim-jam">Simulate jamming</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button>
-    <p><a href="/api/stix" download>Download threat intel (STIX 2.1)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a> · <button id="make-cert">Demo trip certificate</button></p>
+    <div id="sim-tools" hidden><p class="muted small">SIMULATION: nothing here is real data.</p>
+      <button id="sim-jam">Simulate jamming</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button></div>
+    <p><a href="/api/stix" download>Download threat intel (STIX 2.1, real incidents)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a> · <button id="make-cert">Demo trip certificate</button></p>
     <h3 style="margin-top:14px">Check a recording</h3>
     <input type="file" id="log" accept=".txt,.log,.csv" /> <button id="demo-log">Demo recording</button>
     <div id="analysis"></div>

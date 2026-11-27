@@ -41,3 +41,8 @@ test('GnssLogger parser reads Raw and Fix lines by header name', () => {
   assert.equal(epochs.length, 1); assert.equal(epochs[0].sats[0].id, 'Galileo-11'); assert.equal(epochs[0].sats[0].cn0, 41.5)
   assert.equal(fixes[0].lat, 54.8972)
 })
+
+test('weak, equally flat signals under jamming are not flagged as spoofing', () => {
+  const flatWeak = { t: 0, sats: Array.from({ length: 8 }, (_, i) => ({ id: `G${i}`, cn0: 13 + (i % 2) * 0.5 })) }
+  assert.ok(!cn0Uniform([flatWeak]).fired)
+})

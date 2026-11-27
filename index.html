@@ -11,24 +11,26 @@
   <header id="bar"><b class="logo">in<span>V</span>isable</b><span class="sep"></span><span class="tag">GNSS TRUST MAP</span>
     <span id="status">loading…</span><span class="grow"></span>
     <span class="toggle"><button id="mode-real" class="on">Real data</button><button id="mode-sim">Simulation</button></span>
-    <span id="clock" class="mono"></span></header>
+    <button id="demo-start" class="demo-btn">▶ Demo</button><span id="clock" class="mono"></span></header>
+  <div id="demo-bar" hidden><span id="demo-step" class="mono"></span><p id="demo-text"></p><button id="demo-next">Next →</button> <button id="demo-exit">Exit</button></div>
   <aside id="panel">
-    <section><h3>Alerts</h3>
+    <nav id="tabs"><button data-tab="alerts" class="on">Alerts</button><button data-tab="investigate">Investigate</button><button data-tab="evidence">Evidence</button></nav>
+    <section data-tab="alerts"><h3>Alerts</h3>
       <div id="alerts"><p class="muted">No attacks detected.</p></div>
       <div id="source"></div><div id="campaigns"></div><div id="alarms"></div>
       <div id="sim-tools" hidden><p class="muted small">SIMULATION: nothing here is real data.</p>
         <button id="sim-jam">Simulate hidden jammer</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button> <button id="sim-waste">Simulate dark waste truck</button></div></section>
-    <section class="real-only" id="aircraft-tools"><h3>Aircraft · ADS-B</h3>
+    <section data-tab="investigate" class="real-only" id="aircraft-tools"><h3>Aircraft · ADS-B</h3>
       <button id="show-aircraft">Recorded aircraft (10 Nov)</button> <button id="live-aircraft">Live aircraft</button>
       <label class="small muted" style="display:block;margin-top:8px">or open an OpenSky CSV: <input type="file" id="air-csv" accept=".csv" /></label>
       <div id="aircraft"></div></section>
-    <section><h3>Imagery detections</h3>
+    <section data-tab="investigate"><h3>Imagery detections</h3>
       <label class="small muted">Open a GeoJSON export (e.g. FlyPix AI): <input type="file" id="imagery-file" accept=".geojson,.json" /></label>
       <div id="imagery-out"></div></section>
-    <section><h3>Threat intel &amp; evidence</h3>
+    <section data-tab="evidence"><h3>Threat intel &amp; evidence</h3>
       <a href="/api/stix" download>STIX 2.1 bundle (real incidents)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a><br>
       <button id="make-cert">Demo trip certificate</button><div id="cert-out"></div></section>
-    <section><h3>Check a recording</h3>
+    <section data-tab="investigate"><h3>Check a recording</h3>
       <input type="file" id="log" accept=".txt,.log,.csv" /> <button id="demo-log">Demo recording</button>
       <div id="analysis"></div></section>
     <p class="muted small">Simulated data is labelled SIMULATED. Phones join at <code>/phone.html</code>.</p>

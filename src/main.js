@@ -289,3 +289,47 @@ document.getElementById('zoom-in').onclick = () => zoom(0.5)
 document.getElementById('zoom-out').onclick = () => zoom(-1)
 document.getElementById('zoom-home').onclick = () => viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(KAUNAS.lon, KAUNAS.lat - 0.04, 4200), orientation: { pitch: Cesium.Math.toRadians(-45) } })
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.key === '+' || e.key === '=') zoom(0.5); if (e.key === '-') zoom(-1) })
+
+// Tabs: one job at a time in the side panel
+const showTab = t => {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t))
+  document.querySelectorAll('section[data-tab]').forEach(sec => { sec.hidden = sec.dataset.tab !== t })
+}
+document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => showTab(b.dataset.tab) })
+showTab('alerts')
+
+// Guided demo: the pitch story in four clicks
+let serverHasAircraft = false
+fetch('/api/aircraft', { method: 'HEAD' }).then(r => { serverHasAircraft = r.ok }).catch(() => {})
+const click = id => document.getElementById(id).click()
+const STEPS = [
+  ['Real attack, 10 Nov 2026. Aircraft over south Lithuania report impossible speeds and GPS altitudes kilometres off. inVisable flags them and places the interference source in the Kaliningrad region.',
+    () => { setMode('real'); showTab('investigate'); serverHasAircraft ? click('show-aircraft') : click('air-csv') }],
+  ['Aircraft only see interference from high up. On the ground, phones do: a hidden jammer in Kaunas (SIMULATED). The network finds it to within a few hundred metres.',
+    () => { if (aircraftE.length) hideAircraft(); setMode('sim'); showTab('alerts'); click('zoom-home'); click('sim-jam') }],
+  ['A hazardous-waste truck switches on a jammer to dump illegally. Its tracker goes dark, inVisable raises an alarm, and satellite AI shows what is on the ground there (SIMULATED).',
+    () => click('sim-waste')],
+  ['Proof, not just alerts: a signed certificate shows exactly when tracking broke. Anyone can verify it. Police and insurers get evidence; CERTs get threat intel.',
+    () => { showTab('evidence'); click('make-cert') }],
+]
+let step = -1
+const runStep = () => {
+  step++
+  if (step >= STEPS.length) return endDemo()
+  document.getElementById('demo-step').textContent = `STEP ${step + 1} / ${STEPS.length}`
+  document.getElementById('demo-text').textContent = STEPS[step][0]
+  document.getElementById('demo-next').textContent = step === STEPS.length - 1 ? 'Finish' : 'Next →'
+  STEPS[step][1]()
+}
+const endDemo = () => { step = -1; document.getElementById('demo-bar').hidden = true }
+document.getElementById('demo-start').onclick = () => { document.getElementById('demo-bar').hidden = false; step = -1; runStep() }
+document.getElementById('demo-next').onclick = runStep
+document.getElementById('demo-exit').onclick = endDemo
+
+// Trackpad pinch: Chrome/Firefox send ctrl+wheel, Safari sends gesture events; without this the page zooms instead of the map
+const ctl = viewer.scene.screenSpaceCameraController, E = Cesium.CameraEventType
+ctl.zoomEventTypes = [E.RIGHT_DRAG, E.WHEEL, E.PINCH, { eventType: E.WHEEL, modifier: Cesium.KeyboardEventModifier.CTRL }]
+viewer.canvas.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault() }, { passive: false })
+let pinch = 1
+viewer.canvas.addEventListener('gesturestart', e => { e.preventDefault(); pinch = 1 })
+viewer.canvas.addEventListener('gesturechange', e => { e.preventDefault(); zoom((e.scale - pinch) * 1.5); pinch = e.scale })

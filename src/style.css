@@ -1,0 +1,5 @@
+html, body { margin: 0; height: 100%; background: #05070d; color: #e8eef7; font-family: system-ui, sans-serif; }
+#globe { position: absolute; inset: 0; }
+#bar { position: absolute; top: 12px; left: 12px; padding: 8px 14px; border-radius: 8px; background: rgba(5, 7, 13, .8); font-size: 14px; }
+#bar span { color: #22b8dd; }
+#status { color: #9aa4b8; }

@@ -16,6 +16,19 @@ npm test               # engine and server tests
 
 **Phones:** run `HTTPS=1 npm run dev`, then open `https://<laptop-ip>:5173/phone.html` on a phone on the same Wi-Fi (accept the certificate warning). Browsers only allow location and motion sensors over HTTPS.
 
+## Galileo OSNMA (optional)
+
+Checks that a recording's Galileo navigation messages carry valid OSNMA signatures, using the open-source
+[OSNMAlib](https://github.com/Algafix/OSNMA) (EUPL-1.2), which includes the official public keys from the European GNSS Service Centre.
+
+```bash
+git clone https://github.com/Algafix/OSNMA tools/osnmalib
+python3 -m venv tools/.venv
+tools/.venv/bin/pip install -r tools/osnmalib/requirements.txt
+```
+
+Needs an Android phone that provides Galileo navigation messages (`Nav` lines in GnssLogger; enable them in GnssLogger's settings) and a recording of at least 5–10 minutes under open sky.
+
 ## Status
 
 - [x] Project setup, 3D map of Kaunas (CesiumJS)
@@ -26,6 +39,9 @@ npm test               # engine and server tests
 - [x] Check a GnssLogger recording second by second (timeline)
 - [x] Threat intelligence: campaigns (same fake position) exported as STIX 2.1
 - [x] Proof of Location: Ed25519-signed trip certificates + verify page
+- [x] Signed phone reports: device id from its key, fresh and not replayed; unsigned reports only in the simulation layer
+- [x] Real and simulated data on separate map layers (real by default); recordings drawn as a route coloured by verdict
+- [ ] Galileo OSNMA check (code ready, needs OSNMAlib installed)
 - [x] Theft alarm: jammed while the vehicle is moving (`phone.html?vehicle`)
 
 ## Rules we follow

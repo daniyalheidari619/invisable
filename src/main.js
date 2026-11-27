@@ -119,7 +119,8 @@ function showAnalysis(epochs, label, fixes = []) {
 }
 document.getElementById('log').onchange = async e => {
   const f = e.target.files[0]; if (!f) return
-  const { epochs, fixes } = parseGnssLogger(await f.text()); setMode('real'); showAnalysis(epochs, f.name, fixes)
+  const text = await f.text(), { epochs, fixes } = parseGnssLogger(text); setMode('real'); showAnalysis(epochs, f.name, fixes)
+  checkOsnma(text)
 }
 document.getElementById('demo-log').onclick = () => { setMode('sim'); showAnalysis(simulate({ scenario: 'spoofing', seconds: 90, attackAt: 45 }), 'SIMULATED spoofing recording') }
 
@@ -135,4 +136,18 @@ function drawTrack(fixes, timeline) {
     positions: Cesium.Cartesian3.fromDegreesArray([pts[i - 1].lon, pts[i - 1].lat, pts[i].lon, pts[i].lat]),
     width: 6, clampToGround: true, material: Cesium.Color.fromCssColorString(COLORS[stateAt(pts[i].t)]) } })
   viewer.flyTo(track, { duration: 1.5 })
+}
+
+// Galileo OSNMA: are this recording's Galileo navigation messages cryptographically signed and verified?
+async function checkOsnma(text) {
+  const el = document.createElement('p'); el.className = 'muted'; el.textContent = 'Galileo OSNMA: checking signatures… (a few minutes of recording needed)'
+  document.getElementById('analysis').append(el)
+  if (!/^Nav,/m.test(text)) { el.textContent = 'Galileo OSNMA: no navigation messages in this recording (this phone does not provide them).'; return }
+  try {
+    const r = await (await fetch('/api/osnma', { method: 'POST', body: text })).json()
+    el.className = r.ephemeris_authenticated?.length ? '' : 'muted'
+    el.innerHTML = r.error ? `Galileo OSNMA: ${r.error}` : r.ephemeris_authenticated?.length
+      ? `<b style="color:#3ddc97">✓ Galileo OSNMA</b>: navigation data of satellites E${r.ephemeris_authenticated.join(', E')} cryptographically verified`
+      : r.osnma_present ? 'Galileo OSNMA: signatures received but not yet verified (record longer, at least 5–10 minutes)' : 'Galileo OSNMA: no OSNMA data found'
+  } catch { el.textContent = 'Galileo OSNMA: server unavailable' }
 }

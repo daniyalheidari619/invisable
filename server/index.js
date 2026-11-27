@@ -3,6 +3,10 @@
 //   GET  /api/cells       areas                     GET /api/stix     campaigns as a STIX 2.1 bundle
 //   POST /api/certificate sign a trip               POST /api/verify  check a certificate
 import http from 'node:http'
+import { execFile } from 'node:child_process'
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { CellStore, validReport, cellOf } from './cells.js'
 import { IncidentLog } from './intel.js'
 import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
@@ -26,6 +30,22 @@ const readJson = (req, cb) => {
   req.on('data', c => { body += c; if (body.length > 20000) req.destroy() })
   req.on('end', () => { let v; try { v = JSON.parse(body) } catch { v = null } cb(v) })
 }
+// Galileo OSNMA: run OSNMAlib (tools/osnma_check.py) on an uploaded Android GnssLogger file
+const TOOLS = new URL('../tools/', import.meta.url).pathname
+const PY = process.env.OSNMA_PYTHON || join(TOOLS, '.venv/bin/python')
+function osnmaCheck(text, chipset, cb) {
+  if (!existsSync(PY) || !existsSync(join(TOOLS, 'osnmalib'))) return cb({ error: 'OSNMA tool not installed (see README)' }, 503)
+  const dir = mkdtempSync(join(tmpdir(), 'osnma-')), log = join(dir, 'log.txt'), out = join(dir, 'out.json')
+  writeFileSync(log, text)
+  const args = [join(TOOLS, 'osnma_check.py'), log, '--out', out, '--chipset', chipset === 'mediatek' ? 'mediatek' : 'broadcom']
+  execFile(PY, args, { timeout: 300000, maxBuffer: 50e6 }, err => {
+    let result = null; try { result = JSON.parse(readFileSync(out, 'utf8')) } catch {}
+    rmSync(dir, { recursive: true, force: true })
+    if (!result) return cb({ error: `OSNMA check failed${err ? `: ${err.message.split('\n')[0]}` : ''}` }, 500)
+    cb(result)
+  })
+}
+
 const json = (res, v, code = 200) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(v)) }
 
 export const server = http.createServer((req, res) => {
@@ -46,6 +66,11 @@ export const server = http.createServer((req, res) => {
     json(res, makeCertificate(t))
   })
   if (req.method === 'POST' && req.url === '/api/verify') return readJson(req, c => json(res, { valid: !!c && verifyCertificate(c) }))
+  if (req.method === 'POST' && req.url.startsWith('/api/osnma')) {
+    let body = ''
+    req.on('data', c => { body += c; if (body.length > 100e6) req.destroy() })
+    return req.on('end', () => osnmaCheck(body, new URL(req.url, 'http://x').searchParams.get('chipset'), (v, code) => json(res, v, code)))
+  }
   if (req.url === '/api/public-key') { res.setHeader('content-type', 'text/plain'); return res.end(publicKeyPem) }
   if (req.url === '/api/cells') return json(res, snapshot())
   if (req.url === '/api/stix') { res.setHeader('content-disposition', 'attachment; filename="invisable-stix.json"'); return json(res, intel.real.stix()) } // only real incidents go to CERTs

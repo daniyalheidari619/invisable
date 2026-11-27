@@ -20,6 +20,7 @@
         <button id="sim-jam">Simulate hidden jammer</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button></div></section>
     <section class="real-only" id="aircraft-tools"><h3>Aircraft · ADS-B</h3>
       <button id="show-aircraft">Recorded aircraft (10 Nov)</button> <button id="live-aircraft">Live aircraft</button>
+      <label class="small muted" style="display:block;margin-top:8px">or open an OpenSky CSV: <input type="file" id="air-csv" accept=".csv" /></label>
       <div id="aircraft"></div></section>
     <section><h3>Threat intel &amp; evidence</h3>
       <a href="/api/stix" download>STIX 2.1 bundle (real incidents)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a><br>
@@ -29,6 +30,7 @@
       <div id="analysis"></div></section>
     <p class="muted small">Simulated data is labelled SIMULATED. Phones join at <code>/phone.html</code>.</p>
   </aside>
+  <div id="zoom"><button id="zoom-in" title="Zoom in (+)">+</button><button id="zoom-out" title="Zoom out (−)">−</button><button id="zoom-home" title="Back to Kaunas">⌂</button></div>
   <div id="legend"><span><i style="background:#22b8dd"></i>trusted</span><span><i style="background:#ffd24a"></i>uncertain</span>
     <span><i style="background:#ff4d55"></i>jammed</span><span><i style="background:#c03cff"></i>spoofed</span><span><i class="ring"></i>likely source</span></div>
   <script type="module" src="/src/main.js"></script>

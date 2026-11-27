@@ -12,7 +12,8 @@ export function cellBounds(key) {
 export function validReport(r) {
   return r && typeof r.device === 'string' && r.device.length <= 64 && Number.isFinite(r.lat) && Math.abs(r.lat) <= 90 &&
     Number.isFinite(r.lon) && Math.abs(r.lon) <= 180 && r.state in RANK && Array.isArray(r.fired ?? []) &&
-    (r.fake == null || (Number.isFinite(r.fake.lat) && Number.isFinite(r.fake.lon)))
+    (r.fake == null || (Number.isFinite(r.fake.lat) && Number.isFinite(r.fake.lon))) &&
+    (r.seen == null || (Array.isArray(r.seen) && r.seen.length <= 5 && r.seen.every(x => typeof x === 'string' && x.length <= 20)))
 }
 
 export class CellStore {
@@ -20,7 +21,7 @@ export class CellStore {
   add(r, now = Date.now(), net = 'unknown') {
     // keep only the cell, not the exact position
     // the fake position a spoofer pushed the phone to is attacker data, not the user's location
-    this.reports.push({ device: r.device, cell: cellOf(r.lat, r.lon), state: r.state, fired: r.fired ?? [], fake: r.fake ?? null, simulated: r.simulated === true, net, t: now })
+    this.reports.push({ device: r.device, cell: cellOf(r.lat, r.lon), state: r.state, fired: r.fired ?? [], fake: r.fake ?? null, seen: r.seen ?? [], simulated: r.simulated === true, net, t: now })
     this.prune(now)
   }
   prune(now = Date.now()) { this.reports = this.reports.filter(r => now - r.t <= this.windowMs) }
@@ -42,7 +43,7 @@ export class CellStore {
       // area state = the most common non-trusted state if at least half the devices see a problem
       let state = 'trusted'
       if (bad.length * 2 >= latest.length && bad.length) state = bad.map(r => r.state).sort((a, b) => RANK[b] - RANK[a])[0]
-      return { key, ...cellBounds(key), state, devices: latest.length, affected: bad.length, checks: [...new Set(bad.flatMap(r => r.fired))] }
+      return { key, ...cellBounds(key), state, devices: latest.length, affected: bad.length, checks: [...new Set(bad.flatMap(r => r.fired))], seen: [...new Set(latest.flatMap(r => r.seen ?? []))] }
     })
   }
 }

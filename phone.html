@@ -12,6 +12,7 @@
     #why { margin-top: 18px; color: #9aa4b8; font-size: 14px; max-width: 320px; min-height: 40px; }
     #light { margin-top: 14px; font-weight: 600; max-width: 320px; } .green { color: #3fd29b; } .amber { color: #f0c04a; } .red { color: #ff5a62; }
     #bridge, #queue { margin-top: 8px; color: #f0c04a; font-size: 14px; max-width: 320px; }
+    #cam canvas { width: 100%; max-width: 360px; border-radius: 8px; margin-top: 12px; } #cam-info { font-size: 13px; color: #9aa4b8; margin-top: 6px; }
     small { margin-top: 24px; color: #6b768a; max-width: 320px; }
   </style>
 </head>
@@ -22,6 +23,9 @@
   <div id="bridge"></div>
   <div id="why">Tap start, then allow location and motion.</div>
   <div id="queue"></div>
+  <button id="cam-btn" hidden>Camera assist</button>
+  <div id="cam" hidden><canvas id="cam-canvas"></canvas><video id="cam-video" playsinline muted hidden></video>
+    <div id="cam-info"></div></div>
   <button id="start">Start</button>
   <small>Sends only a verdict and a rough area (≈1 km) every few seconds. No route is stored.</small>
   <script type="module" src="/src/phone.js"></script>

@@ -48,7 +48,7 @@ function drawCells(cells) {
   const bad = cells.filter(c => c.state !== 'trusted')
   document.getElementById('status').textContent = `${mode === 'sim' ? 'SIMULATION' : 'Real phones'} · ${cells.reduce((s, c) => s + c.devices, 0)} devices in ${cells.length} areas`
   document.getElementById('alerts').innerHTML = bad.length ? bad.map(c =>
-    `<div class="alert ${c.state}"><b>${LABEL[c.state]}</b> · ${c.affected} of ${c.devices} devices<br><span class="muted">${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span></div>`).join('')
+    `<div class="alert ${c.state}"><b>${LABEL[c.state]}</b> · ${c.affected} of ${c.devices} devices<br><span class="muted">${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span>${c.seen?.length ? `<br>📷 camera assist: ${c.seen.join(', ')} seen` : ''}</div>`).join('')
     : '<p class="muted">No attacks detected.</p>'
 }
 const stream = new EventSource('/api/stream')
@@ -199,9 +199,10 @@ function drawSource(src) {
 }
 // Real aircraft: the same checks on ADS-B data (OpenSky), plus a jammer estimate from which aircraft are affected
 let aircraftE = [], liveTimer = null
+import { parseCsv, analyseAircraft, locateSourcesFromAircraft } from '../engine/aircraft.js'
 const AIR_BTN = { 'show-aircraft': 'Recorded aircraft (10 Nov)', 'live-aircraft': 'Live aircraft' }
 async function showAircraft(url, btn) {
-  const panel = document.getElementById('aircraft'), r = await (await fetch(url)).json()
+  const panel = document.getElementById('aircraft'), r = typeof url === 'string' ? await (await fetch(url)).json() : url
   if (r.error) { panel.innerHTML = `<p class="muted">${r.error}</p>`; return false }
   aircraftE.forEach(e => viewer.entities.remove(e)); aircraftE = []
   for (const a of r.aircraft) aircraftE.push(viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(a.lon, a.lat, 10000),
@@ -230,6 +231,12 @@ document.getElementById('show-aircraft').onclick = async e => {
   if (e.target.textContent === 'Hide aircraft') return hideAircraft()
   hideAircraft(); if (await showAircraft('/api/aircraft', 'show-aircraft')) flyBaltic()
 }
+// the recorded CSV can also be opened in the browser (online, where the server has no data file)
+document.getElementById('air-csv').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return
+  const a = analyseAircraft(parseCsv(await f.text()))
+  hideAircraft(); if (await showAircraft({ file: f.name, aircraft: a, estimates: locateSourcesFromAircraft(a) }, 'show-aircraft')) flyBaltic()
+}
 document.getElementById('live-aircraft').onclick = async e => {
   if (e.target.textContent === 'Hide aircraft') return hideAircraft()
   hideAircraft(); document.getElementById('aircraft').innerHTML = '<p class="muted">Asking OpenSky…</p>'
@@ -242,3 +249,10 @@ function showTruth(p) { // simulation only: where the hidden jammer really was, 
     label: { text: 'SIMULATED jammer (truth)', font: '12px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
       style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, 18), disableDepthTestDistance: Number.POSITIVE_INFINITY } })
 }
+
+// zoom buttons (trackpads and some mice do not zoom the globe reliably)
+const zoom = f => { const h = viewer.camera.positionCartographic.height; viewer.camera.zoomIn(h * f) }
+document.getElementById('zoom-in').onclick = () => zoom(0.5)
+document.getElementById('zoom-out').onclick = () => zoom(-1)
+document.getElementById('zoom-home').onclick = () => viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(KAUNAS.lon, KAUNAS.lat - 0.04, 4200), orientation: { pitch: Cesium.Math.toRadians(-45) } })
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.key === '+' || e.key === '=') zoom(0.5); if (e.key === '-') zoom(-1) })

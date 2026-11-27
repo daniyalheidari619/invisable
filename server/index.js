@@ -115,6 +115,13 @@ export const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
     res.write(`data: ${JSON.stringify(snapshot())}\n\n`); clients.add(res); req.on('close', () => clients.delete(res)); return
   }
+  // built dashboard (npm run build) so one server can host everything online
+  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.xml': 'application/xml', '.woff2': 'font/woff2' }
+  const path = decodeURIComponent(req.url.split('?')[0]), file = join('dist', path === '/' ? 'index.html' : path)
+  if (req.method === 'GET' && !path.includes('..') && existsSync(file) && !file.endsWith('/')) {
+    try { const body = readFileSync(file); res.setHeader('content-type', MIME[file.slice(file.lastIndexOf('.'))] ?? 'application/octet-stream'); return res.end(body) } catch { /* a directory: fall through */ }
+  }
   res.statusCode = 404; res.end()
 })
 setInterval(broadcast, 5000) // expire old reports on the map even when nobody reports

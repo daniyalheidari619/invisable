@@ -52,6 +52,8 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Works offline: phone keeps signed reports and sends them when the network returns (server accepts up to 30 min late)
 - [x] Real-data test on aircraft (OpenSky ADS-B): impossible speed, GNSS vs barometric altitude, frozen position; one source estimate per interference zone (several jammers)
 - [x] Live aircraft from the OpenSky API (every 5 min; run the server on a laptop, OpenSky blocks most cloud servers)
+- [x] Camera assist on the phone: on-device object detection (TensorFlow.js), only equipment names are sent, people are blacked out
+- [x] Hosted as one Node service (`npm run build && npm start`)
 
 ## Rules we follow
 

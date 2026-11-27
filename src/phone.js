@@ -8,7 +8,8 @@ const fixes = [], accel = []
 let lastFixAt = 0, goodAccuracy = null, lastTrusted = null, failures = 0
 const $ = id => document.getElementById(id)
 const TEXT = { trusted: 'GPS trusted', uncertain: 'uncertain', jammed: 'GPS jammed', spoofed: 'GPS faked' }
-const outbox = [] // signed reports waiting for the network (RRT: "assume the network is down")
+const outbox = [], showCamAlways = new URLSearchParams(location.search).has('camera')
+let seen = [], stopCam = null // signed reports waiting for the network (RRT: "assume the network is down")
 
 async function flush() {
   while (outbox.length) {
@@ -48,7 +49,8 @@ async function tick() {
   $('why').textContent = v.results.filter(r => r.fired).map(r => r.detail).join(' · ') || 'All checks pass.'
   if (v.state === 'trusted' && fixes.at(-1)) lastTrusted = fixes.at(-1)
   if (!where) return
-  outbox.push(await signReport({ lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, vehicle, moving,
+  $('cam-btn').hidden = !(showCamAlways || v.state !== 'trusted' || stopCam)
+  outbox.push(await signReport({ lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, vehicle, moving, seen,
     fake: v.fired.includes('impossible_jump') ? { lat: fixes.at(-1).lat, lon: fixes.at(-1).lon } : null, t: Date.now(), seq: ++seq }, key))
   if (outbox.length > 600) outbox.shift() // ≈30 min of reports; the server drops older ones anyway
   try { await flush(); $('queue').textContent = '' } catch { $('queue').textContent = `Offline: ${outbox.length} reports saved, sent when the network returns` }
@@ -73,4 +75,15 @@ $('start').onclick = async () => {
   const poll = () => navigator.geolocation.getCurrentPosition(onFix, () => { failures++ }, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 })
   poll(); setInterval(poll, 3000)
   setInterval(tick, 3000)
+}
+
+// Camera assist: only when the user taps it; detection runs on the phone, only equipment names are sent
+$('cam-btn').onclick = async () => {
+  if (stopCam) { stopCam(); stopCam = null; seen = []; $('cam').hidden = true; $('cam-btn').textContent = 'Camera assist'; return }
+  $('cam').hidden = false; $('cam-info').textContent = 'Loading detector…'
+  try {
+    const { startCamera } = await import('./camera.js')
+    stopCam = await startCamera($('cam-video'), $('cam-canvas'), i => { seen = i.seen; $('cam-info').textContent = `${i.ms} ms per frame · seen: ${i.seen.join(', ') || 'no equipment'} · people are blacked out` })
+    $('cam-btn').textContent = 'Stop camera'
+  } catch (e) { $('cam-info').textContent = `Camera unavailable: ${e.message}` }
 }

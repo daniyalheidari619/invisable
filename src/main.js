@@ -53,7 +53,7 @@ function setMode(m) {
   document.getElementById('sim-tools').hidden = m !== 'sim'
   if (track) track.show = m === 'real'
   if (truthE) truthE.show = m === 'sim'
-  document.getElementById('show-aircraft').hidden = m !== 'real'; if (m === 'sim' && aircraftE.length) hideAircraft()
+  document.getElementById('aircraft-tools').hidden = m !== 'real'; if (m === 'sim' && aircraftE.length) hideAircraft()
   render()
 }
 stream.onmessage = m => { last = JSON.parse(m.data); render() }
@@ -184,29 +184,42 @@ function drawSource(src) {
     Next step: RF direction finding or a camera check by the authority.</span></div>`
 }
 // Real aircraft: the same checks on ADS-B data (OpenSky), plus a jammer estimate from which aircraft are affected
-let aircraftE = []
-document.getElementById('show-aircraft').onclick = async () => {
-  if (aircraftE.length) return hideAircraft()
-  const r = await (await fetch('/api/aircraft')).json(), panel = document.getElementById('aircraft')
-  if (r.error) { panel.innerHTML = `<p class="muted">${r.error}</p>`; return }
+let aircraftE = [], liveTimer = null
+const AIR_BTN = { 'show-aircraft': 'Recorded aircraft (10 Nov)', 'live-aircraft': 'Live aircraft' }
+async function showAircraft(url, btn) {
+  const panel = document.getElementById('aircraft'), r = await (await fetch(url)).json()
+  if (r.error) { panel.innerHTML = `<p class="muted">${r.error}</p>`; return false }
+  aircraftE.forEach(e => viewer.entities.remove(e)); aircraftE = []
   for (const a of r.aircraft) aircraftE.push(viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(a.lon, a.lat, 10000),
     point: { pixelSize: a.state === 'trusted' ? 5 : 9, color: Cesium.Color.fromCssColorString(COLORS[a.state]), outlineColor: Cesium.Color.BLACK, outlineWidth: 1 },
     description: `${a.callsign}: ${a.state}${a.why.length ? ' · ' + a.why.join(', ') : ''}`,
     label: a.state === 'trusted' ? undefined : { text: a.callsign, font: '11px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
       style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -12), scaleByDistance: new Cesium.NearFarScalar(2e5, 1, 2e6, 0.4) } }))
-  const e = r.estimate
-  if (e) aircraftE.push(viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(e.lon, e.lat),
-    ellipse: { semiMajorAxis: e.within68M, semiMinorAxis: e.within68M, material: Cesium.Color.fromCssColorString('#ffc94a').withAlpha(0.2), outline: true, outlineColor: Cesium.Color.fromCssColorString('#ffc94a'), height: 0 },
-    label: { text: `Likely interference source (68 % within ${Math.round(e.within68M / 1000)} km)`, font: '600 13px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE } }))
+  // one circle per interference zone; few aircraft or a wide circle = weak evidence
+  const strong = e => e.affectedAircraft >= 10 && e.within68M <= 100e3
+  r.estimates.forEach((e, i) => aircraftE.push(viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(e.lon, e.lat),
+    ellipse: { semiMajorAxis: e.within68M, semiMinorAxis: e.within68M, material: Cesium.Color.fromCssColorString('#ffc94a').withAlpha(strong(e) ? 0.25 : 0.08), outline: true, outlineColor: Cesium.Color.fromCssColorString('#ffc94a'), height: 0 },
+    label: { text: `Zone ${i + 1}${strong(e) ? '' : ' (weak)'}: source 68 % within ${Math.round(e.within68M / 1000)} km`, font: '600 13px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE } })))
   const n = s => r.aircraft.filter(a => a.state === s).length
   panel.innerHTML = `<div class="campaign"><b>Real aircraft · ${r.file}</b><br><span class="muted">${r.aircraft.length} aircraft: ${n('spoofed')} spoofed, ${n('jammed')} jammed, ${n('uncertain')} uncertain.
-    Checks: impossible speed, GNSS vs barometric altitude, frozen position.${e ? ` Estimated source ${e.lat.toFixed(2)}, ${e.lon.toFixed(2)}, 68 % within ${Math.round(e.within68M / 1000)} km.` : ''}</span></div>`
-  document.getElementById('show-aircraft').textContent = 'Hide aircraft'
-  viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(22.5, 56, 1600000) }) // top-down over Lithuania, Kaliningrad and the Gulf of Finland
+    Checks: impossible speed, GNSS vs barometric altitude, frozen position.</span>
+    ${r.estimates.map((e, i) => `<br><b>Zone ${i + 1}</b>${strong(e) ? '' : ' <span class="muted">(weak)</span>'}: ${e.lat.toFixed(2)}, ${e.lon.toFixed(2)} · 68 % within ${Math.round(e.within68M / 1000)} km · ${e.affectedAircraft} aircraft affected`).join('')}</div>`
+  Object.keys(AIR_BTN).forEach(id => { document.getElementById(id).textContent = id === btn ? 'Hide aircraft' : AIR_BTN[id] })
+  return true
 }
 function hideAircraft() {
-  aircraftE.forEach(e => viewer.entities.remove(e)); aircraftE = []
-  document.getElementById('aircraft').innerHTML = ''; document.getElementById('show-aircraft').textContent = 'Show real aircraft (OpenSky)'
+  aircraftE.forEach(e => viewer.entities.remove(e)); aircraftE = []; clearInterval(liveTimer); liveTimer = null
+  document.getElementById('aircraft').innerHTML = ''; Object.entries(AIR_BTN).forEach(([id, t]) => { document.getElementById(id).textContent = t })
+}
+const flyBaltic = () => viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(22.5, 56, 1600000) }) // top-down over Lithuania, Kaliningrad and the Gulf of Finland
+document.getElementById('show-aircraft').onclick = async e => {
+  if (e.target.textContent === 'Hide aircraft') return hideAircraft()
+  hideAircraft(); if (await showAircraft('/api/aircraft', 'show-aircraft')) flyBaltic()
+}
+document.getElementById('live-aircraft').onclick = async e => {
+  if (e.target.textContent === 'Hide aircraft') return hideAircraft()
+  hideAircraft(); document.getElementById('aircraft').innerHTML = '<p class="muted">Asking OpenSky…</p>'
+  if (await showAircraft('/api/aircraft/live', 'live-aircraft')) { flyBaltic(); liveTimer = setInterval(() => showAircraft('/api/aircraft/live', 'live-aircraft'), 300000) }
 }
 
 function showTruth(p) { // simulation only: where the hidden jammer really was, to compare with the estimate

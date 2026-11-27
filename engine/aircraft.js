@@ -1,7 +1,6 @@
 // Real-world check: the same Trust Engine rules applied to aircraft (OpenSky state vectors, ADS-B).
 // Aircraft report GNSS position and altitude, plus barometric altitude that satellites cannot touch.
 import { verdict } from './verdict.js'
-import { cellOf, cellBounds } from '../server/cells.js'
 import { locateSource } from './source.js'
 
 const num = v => v === '' || v == null ? null : +v
@@ -38,16 +37,43 @@ export function analyseAircraft(rows) {
   return [...by.values()]
 }
 
-// Where is the jammer? Aircraft binned into ≈1° areas, then the same Bayesian locator as for phones, scaled up:
-// at cruise altitude a jammer reaches hundreds of km; ranges are capped at 300 km (larger zones are not seen in GPSJam maps,
-// and without a cap sparse data lets the estimate drift off the map). One source is assumed, so one region only:
-// Lithuania, Kaliningrad and neighbours, west of Belarus (a separate interference area).
-export function locateFromAircraft(aircraft, box = { s: 52.5, n: 57.5, w: 17, e: 26 }) {
-  const areas = new Map()
-  for (const a of aircraft.filter(a => a.lat >= box.s && a.lat <= box.n && a.lon >= box.w && a.lon <= box.e)) {
-    const k = `${Math.floor(a.lat * 2)}:${Math.floor(a.lon)}` // 0.5° × 1° ≈ 55 × 64 km
-    const c = areas.get(k) ?? { lat: Math.floor(a.lat * 2) / 2 + 0.25, lon: Math.floor(a.lon) + 0.5, devices: 0, affected: 0 }
-    c.devices++; if (a.state !== 'trusted') c.affected++; areas.set(k, c)
+// OpenSky /api/states/all JSON → the same row format as the CSV export
+export function fromStateVectors(json) {
+  return (json.states ?? []).map(v => ({ snapshot_time: json.time, icao24: v[0], callsign: v[1], time_position: v[3], last_contact: v[4],
+    lon: v[5], lat: v[6], on_ground: v[8] ? '1' : '0', velocity_ms: v[9],
+    geo_minus_baro_m: v[13] != null && v[7] != null ? v[13] - v[7] : null })).filter(r => r.lat != null)
+}
+
+// Where are the jammers? Aircraft binned into 0.5° × 1° areas (≈55 × 64 km). Neighbouring affected areas form one
+// interference zone; each zone gets its own source estimate with the Bayesian locator, scaled up (at cruise altitude a
+// jammer reaches hundreds of km). Ranges capped at 300 km: larger zones are not seen in GPSJam maps, and without a cap
+// sparse data lets the estimate drift off the map.
+const binOf = a => [Math.floor(a.lat * 2), Math.floor(a.lon)]
+export function locateSourcesFromAircraft(aircraft, { minAffected = 3, gap = 2 } = {}) {
+  const bins = new Map()
+  for (const a of aircraft) {
+    const [i, j] = binOf(a), k = `${i}:${j}`
+    const b = bins.get(k) ?? { i, j, lat: i / 2 + 0.25, lon: j + 0.5, devices: 0, affected: 0 }
+    b.devices++; if (a.state !== 'trusted') b.affected++; bins.set(k, b)
   }
-  return locateSource([...areas.values()], { stepM: 10000, radiiM: [50e3, 100e3, 150e3, 200e3, 300e3], softM: 40e3, marginM: 150e3 })
+  // connected affected areas (gaps of up to `gap` bins still join), then one estimate per zone
+  const hot = [...bins.values()].filter(b => b.affected), zone = new Map(); let n = 0
+  for (const b of hot) {
+    if (zone.has(b)) continue
+    const stack = [b]; zone.set(b, n)
+    while (stack.length) { const c = stack.pop(); for (const d of hot) if (!zone.has(d) && Math.abs(d.i - c.i) <= gap && Math.abs(d.j - c.j) <= gap) { zone.set(d, n); stack.push(d) } }
+    n++
+  }
+  const out = []
+  for (let z = 0; z < n; z++) {
+    const mine = hot.filter(b => zone.get(b) === z)
+    if (mine.reduce((s, b) => s + b.affected, 0) < minAffected) continue
+    const i0 = Math.min(...mine.map(b => b.i)) - gap, i1 = Math.max(...mine.map(b => b.i)) + gap
+    const j0 = Math.min(...mine.map(b => b.j)) - gap, j1 = Math.max(...mine.map(b => b.j)) + gap
+    // this zone's areas plus the clean areas around it; other zones' aircraft are left out
+    const areas = [...bins.values()].filter(b => b.i >= i0 && b.i <= i1 && b.j >= j0 && b.j <= j1 && (!b.affected || zone.get(b) === z))
+    const e = locateSource(areas, { stepM: 10000, radiiM: [50e3, 100e3, 150e3, 200e3, 300e3], softM: 40e3, marginM: 150e3 })
+    if (e) out.push({ ...e, affectedAircraft: mine.reduce((s, b) => s + b.affected, 0) })
+  }
+  return out.sort((a, b) => b.affectedAircraft - a.affectedAircraft)
 }

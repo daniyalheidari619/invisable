@@ -50,7 +50,8 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Band check: L1/E1 jammed while L5/E5 is clean → amber, "switch to L5/E5"
 - [x] Bridge: estimated position from the last trusted fix, with a growing error radius
 - [x] Works offline: phone keeps signed reports and sends them when the network returns (server accepts up to 30 min late)
-- [x] Real-data test on aircraft (OpenSky ADS-B): impossible speed, GNSS vs barometric altitude, frozen position; jammer estimate from which aircraft are affected
+- [x] Real-data test on aircraft (OpenSky ADS-B): impossible speed, GNSS vs barometric altitude, frozen position; one source estimate per interference zone (several jammers)
+- [x] Live aircraft from the OpenSky API (every 5 min; run the server on a laptop, OpenSky blocks most cloud servers)
 
 ## Rules we follow
 

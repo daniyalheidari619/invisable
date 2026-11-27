@@ -14,7 +14,7 @@ import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
 import { theftAlarm } from './theft.js'
 import { ReportVerifier } from './signing.js'
 import { locateSource } from '../engine/source.js'
-import { parseCsv, analyseAircraft, locateFromAircraft } from '../engine/aircraft.js'
+import { parseCsv, analyseAircraft, locateSourcesFromAircraft, fromStateVectors } from '../engine/aircraft.js'
 import { readdirSync } from 'node:fs'
 
 const PORT = +process.env.PORT || 8787
@@ -23,7 +23,22 @@ const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], 
 const clients = new Set()
 // Real aircraft (OpenSky state vectors, CSV kept out of git in data/raw/). Analysed once at start.
 const aircraftFile = process.env.OPENSKY_CSV || (existsSync('data/raw') && readdirSync('data/raw').filter(f => /^opensky.*\.csv$/.test(f)).map(f => join('data/raw', f))[0])
-const aircraft = aircraftFile ? (() => { const a = analyseAircraft(parseCsv(readFileSync(aircraftFile, 'utf8'))); return { file: aircraftFile.split('/').pop(), aircraft: a, estimate: locateFromAircraft(a) } })() : null
+const withEstimates = (file, rows) => { const a = analyseAircraft(rows); return { file, aircraft: a, estimates: locateSourcesFromAircraft(a) } }
+const aircraft = aircraftFile ? withEstimates(aircraftFile.split('/').pop(), parseCsv(readFileSync(aircraftFile, 'utf8'))) : null
+// Live OpenSky feed over the Baltic. Anonymous access = 400 credits/day and this box costs 3, so fetch at most every 5 min.
+// OpenSky blocks most cloud servers: run the server on a laptop for the live feed.
+// shortcut: anonymous only; add an OpenSky account (OAuth client) for 1-minute updates
+const BALTIC = 'lamin=52&lomin=14&lamax=61&lomax=31'
+let live = { at: 0, rows: [], result: null }
+async function liveAircraft() {
+  if (Date.now() - live.at < 300000 && live.result) return live.result
+  const r = await fetch(`https://opensky-network.org/api/states/all?${BALTIC}`, { signal: AbortSignal.timeout(20000) })
+  if (!r.ok) throw new Error(`OpenSky answered ${r.status}`)
+  const now = Date.now() / 1000
+  live.rows = [...live.rows.filter(x => now - x.snapshot_time < 1800), ...fromStateVectors(await r.json())] // keep 30 min of snapshots
+  live.at = Date.now(); live.result = withEstimates(`live OpenSky, ${new Date().toISOString().slice(11, 16)} UTC`, live.rows)
+  return live.result
+}
 const layer = simulated => {
   const cells = store.cells(Date.now(), { simulated }), log = intel[simulated ? 'sim' : 'real']
   log.update(cells, store.reports.filter(r => r.simulated === simulated))
@@ -93,6 +108,7 @@ export const server = http.createServer((req, res) => {
   }
   if (req.url === '/api/public-key') { res.setHeader('content-type', 'text/plain'); return res.end(publicKeyPem) }
   if (req.url === '/api/cells') return json(res, snapshot())
+  if (req.url === '/api/aircraft/live') return liveAircraft().then(r => json(res, r), e => json(res, { error: `Live feed unavailable (${e.message}). OpenSky blocks most cloud servers: run on a laptop.` }, 502))
   if (req.url === '/api/aircraft') return aircraft ? json(res, aircraft) : json(res, { error: 'no OpenSky file in data/raw/' }, 404)
   if (req.url === '/api/stix') { res.setHeader('content-disposition', 'attachment; filename="invisable-stix.json"'); return json(res, intel.real.stix()) } // only real incidents go to CERTs
   if (req.url === '/api/stream') {

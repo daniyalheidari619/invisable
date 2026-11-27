@@ -10,3 +10,4 @@ data/raw/
 dist/
 tools/osnmalib/
 tools/.venv/
+graphify-out/

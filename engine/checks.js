@@ -1,0 +1,71 @@
+// The Trust Engine checks. Each takes the recent history (oldest first, newest last) and returns
+// { id, fired, value, detail }. Thresholds are starting values, to be tuned on recordings.
+
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN }
+const mean = a => a.reduce((s, x) => s + x, 0) / a.length
+const std = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))) }
+
+// Jamming: signal strength collapses on every satellite at once, or most satellites vanish.
+export function cn0Collapse(hist, { baselineS = 30, dropDb = 10, minSats = 4 } = {}) {
+  const now = hist.at(-1), past = hist.slice(-baselineS - 1, -1)
+  const strong = e => e.sats.filter(s => s.cn0 >= 20)
+  const base = past.length ? median(past.map(e => median(e.sats.map(s => s.cn0)))) : NaN
+  const cur = now.sats.length ? median(now.sats.map(s => s.cn0)) : 0
+  const baseCount = past.length ? median(past.map(e => strong(e).length)) : NaN
+  const fired = past.length >= 5 && (base - cur >= dropDb || (baseCount >= minSats && strong(now).length < minSats))
+  return { id: 'cn0_collapse', fired, value: +(base - cur).toFixed(1), detail: `median C/N0 ${cur.toFixed(1)} dB-Hz vs ${base.toFixed(1)} before; ${strong(now).length} strong satellites` }
+}
+
+// Spoofing: a single transmitter gives every satellite almost the same strength. Real skies vary by elevation.
+export function cn0Uniform(hist, { maxStdDb = 1.5, minSats = 6 } = {}) {
+  const sats = hist.at(-1).sats.filter(s => s.cn0 > 0)
+  const s = sats.length ? std(sats.map(x => x.cn0)) : NaN
+  return { id: 'cn0_uniform', fired: sats.length >= minSats && s < maxStdDb, value: +s.toFixed(2), detail: `C/N0 spread ${s.toFixed(2)} dB across ${sats.length} satellites` }
+}
+
+// Spoofing by delayed replay: Doppler (range rate) and the change in measured range stop agreeing.
+// The receiver clock moves every range equally, so it is removed by subtracting the median.
+export function dopplerRangeMismatch(hist, { maxMps = 30, minShare = 0.4, minSats = 4 } = {}) {
+  if (hist.length < 2) return { id: 'doppler_range', fired: false, value: 0, detail: 'need two epochs' }
+  const a = hist.at(-2), b = hist.at(-1), dt = (b.t - a.t) / 1000
+  if (!(dt > 0 && dt < 5)) return { id: 'doppler_range', fired: false, value: 0, detail: 'gap in data' }
+  const prev = new Map(a.sats.map(s => [s.id, s]))
+  const res = b.sats.filter(s => prev.has(s.id) && s.rangeRateMps != null).map(s => {
+    const p = prev.get(s.id)
+    return (s.pseudorangeM - p.pseudorangeM) / dt - (s.rangeRateMps + p.rangeRateMps) / 2
+  })
+  if (res.length < minSats) return { id: 'doppler_range', fired: false, value: 0, detail: `${res.length} satellites tracked` }
+  const m = median(res), off = res.map(r => Math.abs(r - m))
+  const share = off.filter(x => x > maxMps).length / off.length
+  return { id: 'doppler_range', fired: share >= minShare, value: +share.toFixed(2), detail: `${Math.round(share * 100)} % of satellites disagree by > ${maxMps} m/s` }
+}
+
+// Spoofing or replay: the receiver clock jumps in a way a real oscillator does not.
+export function clockJump(hist, { maxNs = 1000 } = {}) {
+  if (hist.length < 2) return { id: 'clock_jump', fired: false, value: 0, detail: 'need two epochs' }
+  const a = hist.at(-2), b = hist.at(-1)
+  if (a.clockBiasNs == null || b.clockBiasNs == null || a.clockResets !== b.clockResets) return { id: 'clock_jump', fired: false, value: 0, detail: 'no clock data or clock reset' }
+  const dt = (b.t - a.t) / 1000, expected = (b.clockDriftNsPerS ?? 0) * dt
+  const jump = Math.abs(b.clockBiasNs - a.clockBiasNs - expected)
+  return { id: 'clock_jump', fired: jump > maxNs, value: Math.round(jump), detail: `clock moved ${Math.round(jump)} ns more than its drift predicts` }
+}
+
+// Position checks (work with any phone, incl. the browser): impossible speed, or moving while the motion sensors say still.
+export function impossibleJump(fixes, { maxMps = 70 } = {}) {
+  if (fixes.length < 2) return { id: 'impossible_jump', fired: false, value: 0, detail: 'need two fixes' }
+  const a = fixes.at(-2), b = fixes.at(-1), dt = (b.t - a.t) / 1000
+  const v = dt > 0 ? haversine(a, b) / dt : 0
+  return { id: 'impossible_jump', fired: v > maxMps, value: Math.round(v), detail: `implied speed ${Math.round(v)} m/s` }
+}
+
+export function motionMismatch(fixes, stillSeconds, { maxM = 200 } = {}) {
+  if (fixes.length < 2 || !(stillSeconds > 5)) return { id: 'motion_mismatch', fired: false, value: 0, detail: 'not enough data' }
+  const a = fixes.at(-2), b = fixes.at(-1), d = haversine(a, b)
+  return { id: 'motion_mismatch', fired: d > maxM, value: Math.round(d), detail: `position moved ${Math.round(d)} m while the phone was still for ${Math.round(stillSeconds)} s` }
+}
+
+export function haversine(a, b) {
+  const R = 6371e3, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}

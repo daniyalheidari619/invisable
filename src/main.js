@@ -39,7 +39,7 @@ function drawCells(cells) {
   const bad = cells.filter(c => c.state !== 'trusted')
   document.getElementById('status').textContent = `Kaunas · ${cells.reduce((s, c) => s + c.devices, 0)} devices in ${cells.length} areas`
   document.getElementById('alerts').innerHTML = bad.length ? bad.map(c =>
-    `<div class="alert ${c.state}"><b>${LABEL[c.state]}</b> · ${c.affected} of ${c.devices} devices<br><span class="muted">${c.checks.join(', ')}</span></div>`).join('')
+    `<div class="alert ${c.state}"><b>${LABEL[c.state]}</b> · ${c.affected} of ${c.devices} devices<br><span class="muted">${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span></div>`).join('')
     : '<p class="muted">No attacks detected.</p>'
 }
 const stream = new EventSource('/api/stream')
@@ -57,3 +57,27 @@ async function simulateAttack(state, fired) {
 }
 document.getElementById('sim-jam').onclick = () => simulateAttack('jammed', ['cn0_collapse'])
 document.getElementById('sim-spoof').onclick = () => simulateAttack('spoofed', ['cn0_uniform', 'doppler_range'])
+
+// Module 6: check an Android GnssLogger recording second by second
+import { parseGnssLogger } from '../engine/gnsslogger.js'
+import { analyse } from '../engine/analyse.js'
+import { simulate } from '../engine/simulate.js'
+
+const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still' }
+function showAnalysis(epochs, label) {
+  if (!epochs.length) { document.getElementById('analysis').innerHTML = '<p class="muted">No satellite measurements found in this file.</p>'; return }
+  const { timeline, summary } = analyse(epochs)
+  const W = 270, H = 60, maxC = Math.max(50, ...timeline.map(x => x.medianCn0))
+  const pts = timeline.map((x, i) => `${(i / Math.max(1, timeline.length - 1)) * W},${H - (x.medianCn0 / maxC) * (H - 12)}`).join(' ')
+  const bars = timeline.map((x, i) => `<rect x="${(i / timeline.length) * W}" y="${H - 8}" width="${W / timeline.length + 0.5}" height="8" fill="${COLORS[x.state]}"/>`).join('')
+  const fired = [...new Set(timeline.flatMap(x => x.fired))].map(id => NAMES[id] ?? id)
+  document.getElementById('analysis').innerHTML = `<p><b>${label}</b> · ${summary.total} s</p>
+    <svg width="${W}" height="${H}" style="background:#0b1220;border-radius:4px"><polyline points="${pts}" fill="none" stroke="#e8eef7" stroke-width="1.5"/>${bars}</svg>
+    <p class="muted small">line: median signal strength · bar: verdict per second</p>
+    <p>${summary.trusted} s trusted · ${summary.uncertain} s uncertain · ${summary.jammed} s jammed · ${summary.spoofed} s spoofed</p>
+    ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}`
+}
+document.getElementById('log').onchange = async e => {
+  const f = e.target.files[0]; if (f) showAnalysis(parseGnssLogger(await f.text()).epochs, f.name)
+}
+document.getElementById('demo-log').onclick = () => showAnalysis(simulate({ scenario: 'spoofing', seconds: 90, attackAt: 45 }), 'SIMULATED spoofing recording')

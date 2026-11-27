@@ -109,7 +109,7 @@ export const server = http.createServer((req, res) => {
   if (req.url === '/api/public-key') { res.setHeader('content-type', 'text/plain'); return res.end(publicKeyPem) }
   if (req.url === '/api/cells') return json(res, snapshot())
   if (req.url === '/api/aircraft/live') return liveAircraft().then(r => json(res, r), e => json(res, { error: `Live feed unavailable (${e.message}). OpenSky blocks most cloud servers: run on a laptop.` }, 502))
-  if (req.url === '/api/aircraft') return aircraft ? json(res, aircraft) : json(res, { error: 'no OpenSky file in data/raw/' }, 404)
+  if (req.url === '/api/aircraft') return aircraft ? json(res, aircraft) : json(res, { error: 'No recorded aircraft file on this server. Use "open an OpenSky CSV" above and pick opensky_baltic_20x60s_2026-11-10.csv from Gajus’s folder.' }, 404)
   if (req.url === '/api/stix') { res.setHeader('content-disposition', 'attachment; filename="invisable-stix.json"'); return json(res, intel.real.stix()) } // only real incidents go to CERTs
   if (req.url === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })

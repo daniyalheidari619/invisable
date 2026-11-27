@@ -1,6 +1,7 @@
 import { impossibleJump, motionMismatch } from '../engine/checks.js'
 import { verdict } from '../engine/verdict.js'
 
+const vehicle = new URLSearchParams(location.search).has('vehicle') // phone.html?vehicle = mounted in a vehicle: enables the theft alarm
 const device = crypto.randomUUID().slice(0, 12) // new random id every session: reports cannot be linked over days
 const fixes = [], accel = []
 let lastFixAt = 0, goodAccuracy = null, lastTrusted = null, failures = 0
@@ -35,7 +36,8 @@ async function tick() {
   if (!where) return
   try {
     await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ device, lat: where.lat, lon: where.lon, state: v.state, fired: v.fired }) })
+      body: JSON.stringify({ device, lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, vehicle, moving: stillSeconds() === 0 && accel.length > 20,
+        fake: v.fired.includes('impossible_jump') ? { lat: fixes.at(-1).lat, lon: fixes.at(-1).lon } : null }) })
   } catch { /* offline: next tick tries again */ }
 }
 

@@ -6,6 +6,7 @@ Cesium.Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN || undefin
 
 const KAUNAS = { lon: 23.9120, lat: 54.8972 }
 const COLORS = { trusted: '#22b8dd', uncertain: '#ffd24a', jammed: '#ff4d55', spoofed: '#c03cff' }
+const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still' }
 const LABEL = { uncertain: 'Uncertain', jammed: 'GPS jamming', spoofed: 'GPS spoofing' }
 
 const viewer = new Cesium.Viewer('globe', {
@@ -43,27 +44,52 @@ function drawCells(cells) {
     : '<p class="muted">No attacks detected.</p>'
 }
 const stream = new EventSource('/api/stream')
-stream.onmessage = m => drawCells(JSON.parse(m.data))
+stream.onmessage = m => { const d = JSON.parse(m.data); drawCells(d.cells); drawIntel(d.campaigns, d.alarms) }
 stream.onerror = () => { document.getElementById('status').textContent = 'Kaunas · report server offline (npm run server)' }
 
-// Demo: simulated devices around Kaunas. Every simulated report is marked so it is never mistaken for real data.
-async function simulateAttack(state, fired) {
-  const centre = { lat: KAUNAS.lat + 0.001, lon: KAUNAS.lon + 0.004 }
-  for (let i = 0; i < 8; i++) {
-    const near = i < 6, lat = centre.lat + (near ? 0 : 0.012) + (Math.random() - .5) * 0.006, lon = centre.lon + (near ? 0 : 0.02) + (Math.random() - .5) * 0.01
-    await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ device: `SIMULATED-${i}`, lat, lon, state: near ? state : 'trusted', fired: near ? fired : [], simulated: true }) })
-  }
+// Module 7 + 9 panels: campaigns and theft alarms
+function drawIntel(campaigns, alarms) {
+  document.getElementById('campaigns').innerHTML = campaigns.map(c => `<div class="campaign"><b>${c.name}</b> · ${c.incidents} areas, ${c.devices} devices<br>
+    <span class="muted">${c.fakePosition ? `All pushed to the same fake position ${c.fakePosition.lat.toFixed(3)}, ${c.fakePosition.lon.toFixed(3)}` : 'Simultaneous jamming'}<br>
+    ${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span></div>`).join('')
+  document.getElementById('alarms').innerHTML = alarms.map(a => `<div class="theft"><b>Possible theft</b> · vehicle ${a.device}<br>
+    <span class="muted">${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}. A person confirms before calling police.</span></div>`).join('')
 }
-document.getElementById('sim-jam').onclick = () => simulateAttack('jammed', ['cn0_collapse'])
-document.getElementById('sim-spoof').onclick = () => simulateAttack('spoofed', ['cn0_uniform', 'doppler_range'])
+
+// Demo: simulated devices. Every simulated report is marked so it is never mistaken for real data.
+const post = r => fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...r, simulated: true }) })
+async function simulateArea(centre, prefix, state, fired, fake) {
+  for (let i = 0; i < 4; i++) await post({ device: `SIMULATED-${prefix}${i}`, lat: centre.lat + (Math.random() - .5) * 0.004, lon: centre.lon + (Math.random() - .5) * 0.006, state, fired, fake })
+}
+const AREAS = [{ lat: 54.8985, lon: 23.917 }, { lat: 54.9105, lon: 23.94 }, { lat: 54.889, lon: 23.885 }]
+document.getElementById('sim-jam').onclick = () => simulateArea(AREAS[0], 'J', 'jammed', ['cn0_collapse'])
+document.getElementById('sim-spoof').onclick = async () => { // same fake point at sea in two areas = one campaign
+  const sea = { lat: 55.25, lon: 20.4 }
+  await simulateArea(AREAS[1], 'S', 'spoofed', ['cn0_uniform', 'doppler_range'], sea)
+  await simulateArea(AREAS[2], 'T', 'spoofed', ['cn0_uniform', 'clock_jump'], { lat: 55.2505, lon: 20.4008 })
+}
+document.getElementById('sim-theft').onclick = async () => {
+  const at = { lat: 54.8930, lon: 23.9250 }
+  await post({ device: 'SIMULATED-TRUCK-LT482', ...at, state: 'trusted', fired: [], vehicle: true, moving: false })
+  await post({ device: 'SIMULATED-TRUCK-LT482', lat: at.lat + .0005, lon: at.lon + .0008, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true })
+}
+
+// Module 8: demo certificate for a simulated trip with one jammed segment
+document.getElementById('make-cert').onclick = async () => {
+  const cert = await (await fetch('/api/certificate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+    vehicle: 'SIMULATED LT-482', trip: 'Kaunas depot to Garliava', segments: [
+      { from: '22:05', to: '02:13', verdict: 'verified' },
+      { from: '02:14', to: '02:31', verdict: 'broken', reasons: ['jamming signature', 'GNSS lost while moving'] },
+      { from: '02:31', to: '02:40', verdict: 'verified' }] }) })).json()
+  const blob = new Blob([JSON.stringify(cert, null, 2)], { type: 'application/json' })
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'trip-certificate.json' }); a.click()
+}
 
 // Module 6: check an Android GnssLogger recording second by second
 import { parseGnssLogger } from '../engine/gnsslogger.js'
 import { analyse } from '../engine/analyse.js'
 import { simulate } from '../engine/simulate.js'
 
-const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still' }
 function showAnalysis(epochs, label) {
   if (!epochs.length) { document.getElementById('analysis').innerHTML = '<p class="muted">No satellite measurements found in this file.</p>'; return }
   const { timeline, summary } = analyse(epochs)

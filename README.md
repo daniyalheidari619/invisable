@@ -23,7 +23,10 @@ npm test               # engine and server tests
 - [x] Report server: anonymous reports combined into ≈1 km areas, live stream
 - [x] Live trust map with alerts, simulated attacks clearly labelled
 - [x] Phone page: live verdict from location + motion sensors (tin test, mock-location test)
-- [ ] Alerts and evidence
+- [x] Check a GnssLogger recording second by second (timeline)
+- [x] Threat intelligence: campaigns (same fake position) exported as STIX 2.1
+- [x] Proof of Location: Ed25519-signed trip certificates + verify page
+- [x] Theft alarm: jammed while the vehicle is moving (`phone.html?vehicle`)
 
 ## Rules we follow
 

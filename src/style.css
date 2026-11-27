@@ -3,10 +3,13 @@ html, body { margin: 0; height: 100%; background: #05070d; color: #e8eef7; font-
 #bar { position: absolute; top: 12px; left: 12px; padding: 8px 14px; border-radius: 8px; background: rgba(5, 7, 13, .8); font-size: 14px; }
 #bar span { color: #22b8dd; }
 #status { color: #9aa4b8; }
-#panel { position: absolute; top: 60px; right: 12px; width: 300px; padding: 12px 14px; border-radius: 10px; background: rgba(5, 7, 13, .86); font-size: 13px; }
+#panel { position: absolute; top: 60px; right: 12px; width: 300px; max-height: calc(100vh - 90px); overflow-y: auto; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; background: rgba(5, 7, 13, .86); font-size: 13px; }
 #panel h3 { margin: 0 0 8px; font-size: 15px; }
 .alert { border-left: 4px solid #ff4d55; padding: 6px 8px; margin: 6px 0; background: rgba(255, 77, 85, .1); border-radius: 4px; }
 .alert.uncertain { border-color: #ffd24a; background: rgba(255, 210, 74, .1); }
 .muted { color: #9aa4b8; } .small { font-size: 11px; }
 button { background: #1b2433; color: #e8eef7; border: 1px solid #2c3a52; border-radius: 6px; padding: 6px 10px; cursor: pointer; margin-top: 6px; }
 button:hover { border-color: #22b8dd; }
+.campaign { border: 1px solid #c03cff; border-radius: 6px; padding: 8px; margin: 8px 0; background: rgba(192, 60, 255, .08); }
+.theft { border: 1px solid #ff4d55; border-radius: 6px; padding: 8px; margin: 8px 0; background: rgba(255, 77, 85, .12); }
+a { color: #22b8dd; }

@@ -12,7 +12,10 @@
   <aside id="panel">
     <h3>Alerts</h3>
     <div id="alerts"><p class="muted">No attacks detected.</p></div>
-    <button id="sim-jam">Simulate jamming</button> <button id="sim-spoof">Simulate spoofing</button>
+    <div id="campaigns"></div>
+    <div id="alarms"></div>
+    <button id="sim-jam">Simulate jamming</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button>
+    <p><a href="/api/stix" download>Download threat intel (STIX 2.1)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a> · <button id="make-cert">Demo trip certificate</button></p>
     <h3 style="margin-top:14px">Check a recording</h3>
     <input type="file" id="log" accept=".txt,.log,.csv" /> <button id="demo-log">Demo recording</button>
     <div id="analysis"></div>

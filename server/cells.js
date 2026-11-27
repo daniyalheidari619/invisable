@@ -11,14 +11,16 @@ export function cellBounds(key) {
 
 export function validReport(r) {
   return r && typeof r.device === 'string' && r.device.length <= 64 && Number.isFinite(r.lat) && Math.abs(r.lat) <= 90 &&
-    Number.isFinite(r.lon) && Math.abs(r.lon) <= 180 && r.state in RANK && Array.isArray(r.fired ?? [])
+    Number.isFinite(r.lon) && Math.abs(r.lon) <= 180 && r.state in RANK && Array.isArray(r.fired ?? []) &&
+    (r.fake == null || (Number.isFinite(r.fake.lat) && Number.isFinite(r.fake.lon)))
 }
 
 export class CellStore {
   constructor({ windowMs = 60000, minDevices = 1 } = {}) { this.windowMs = windowMs; this.minDevices = minDevices; this.reports = [] }
   add(r, now = Date.now()) {
     // keep only the cell, not the exact position
-    this.reports.push({ device: r.device, cell: cellOf(r.lat, r.lon), state: r.state, fired: r.fired ?? [], t: now })
+    // the fake position a spoofer pushed the phone to is attacker data, not the user's location
+    this.reports.push({ device: r.device, cell: cellOf(r.lat, r.lon), state: r.state, fired: r.fired ?? [], fake: r.fake ?? null, t: now })
     this.prune(now)
   }
   prune(now = Date.now()) { this.reports = this.reports.filter(r => now - r.t <= this.windowMs) }

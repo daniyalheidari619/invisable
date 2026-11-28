@@ -1349,6 +1349,18 @@ details summary { cursor: pointer; font-weight: 600; }
         cx.font = '500 9px "IBM Plex Mono", monospace'; cx.fillStyle = '#8b96a3'; cx.textAlign = 'left'; cx.fillText('CLOSE-UP · NOT TO SCALE', bx + 10, by + 16);
         cx.textAlign = 'center'; cx.fillStyle = col; cx.fillText(pair.other.toUpperCase(), mx - gap / 2, my - 22); cx.fillStyle = '#5ce4ff'; cx.fillText(pair.target.toUpperCase(), mx + gap / 2, my - 22);
       }
+      // tracking-display overlay: reticle ring, lock brackets on each satellite, frame corners and a telemetry strip (tracked values only)
+      (function hud() {
+        var i, k, r1 = R * 1.1, mono = '500 9px "IBM Plex Mono", monospace';
+        cx.strokeStyle = 'rgba(92,228,255,.38)'; cx.lineWidth = 1; cx.beginPath();
+        for (i = 0; i < 72; i++) { k = i * Math.PI / 36 + last / 60000; var len = i % 6 ? 4 : 10; cx.moveTo(w / 2 + r1 * Math.cos(k), h / 2 + r1 * Math.sin(k)); cx.lineTo(w / 2 + (r1 + len) * Math.cos(k), h / 2 + (r1 + len) * Math.sin(k)); } cx.stroke();
+        function lock(o, c, s, turn) { if (hid(o)) return; cx.save(); cx.translate(o.x, o.y); cx.rotate(turn); cx.strokeStyle = c; cx.lineWidth = 1.5; cx.beginPath();
+          [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(function (q) { cx.moveTo(q[0] * s, q[1] * (s - 7)); cx.lineTo(q[0] * s, q[1] * s); cx.lineTo(q[0] * (s - 7), q[1] * s); }); cx.stroke(); cx.restore(); }
+        lock(a, '#5ce4ff', 17, 0); if (!near) lock(b, col, 17, 0); else lock(a, col, 30 + 3 * Math.sin(last / 220), last / 900);
+        cx.strokeStyle = 'rgba(92,228,255,.5)'; cx.beginPath(); [[10, 10, 1, 1], [w - 10, 10, -1, 1], [w - 10, h - 10, -1, -1], [10, h - 10, 1, -1]].forEach(function (q) { cx.moveTo(q[0] + q[2] * 18, q[1]); cx.lineTo(q[0], q[1]); cx.lineTo(q[0], q[1] + q[3] * 18); }); cx.stroke();
+        if (w > 700) { cx.font = mono; cx.textAlign = 'left'; cx.fillStyle = 'rgba(160,200,230,.75)';
+          ['TRACK   ' + pair.other.toUpperCase() + ' > ' + pair.target.toUpperCase(), 'ALT     ' + ALT + ' KM', 'INC     97.86 DEG', 'SEP     ' + fmtKm(cur.range != null ? cur.range : Math.abs(cur.along)).toUpperCase(), 'STATUS  ' + L.LEVELS[cur.level] + ' · FLAGGED, NOT ATTRIBUTED'].forEach(function (t, n) { cx.fillText(t, 22, 84 + n * 14); }); }
+      })();
       $('g-level').innerHTML = pill(cur.level);
       $('g-sep').textContent = cur.range != null && cur.range < 20 ? fmtKm(cur.range) : Math.abs(Math.round(cur.along)).toLocaleString() + ' km ' + (cur.along < 0 ? 'behind' : 'ahead');
       $('g-when').textContent = cur.t ? fmtT(cur.t) + ' UTC · replay of real tracking data' : cur.when;

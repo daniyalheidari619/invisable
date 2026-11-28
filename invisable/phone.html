@@ -15,7 +15,7 @@
     #diag, #queue { font-family: ui-monospace, Menlo, monospace; font-size: 11px; opacity: .7; }
     button { margin-top: 20px; font-size: 17px; padding: 12px 22px; border-radius: 10px; border: 0; background: #fff; color: #0b1220; font-weight: 700; }
     #cam-btn { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); font-size: 14px; padding: 8px 14px; }
-    #cam canvas { width: 100%; max-width: 360px; border-radius: 8px; margin-top: 12px; } #cam-info { font-size: 13px; margin-top: 6px; opacity: .85; }
+    #cam canvas, #cam video { width: 100%; max-width: 360px; border-radius: 8px; margin-top: 12px; } #cam video.bg { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; } #cam-info { font-size: 13px; margin-top: 6px; opacity: .85; }
     .qr { background: #fff; display: inline-block; padding: 6px; border-radius: 8px; margin-top: 14px; } .qr svg { display: block; }
     #proof-out { max-width: 340px; font-size: 14px; } #proof-out a { color: #fff; }
     small { margin-top: 22px; max-width: 320px; opacity: .6; }
@@ -33,7 +33,7 @@
   <div id="proof-out"></div>
   <button id="cam-btn" hidden>Camera assist</button>
   <button id="sim-loss" hidden style="background:transparent;color:#fff;border:1px dashed rgba(255,255,255,.7);font-size:14px;padding:8px 14px">Simulate signal loss</button>
-  <div id="cam" hidden><canvas id="cam-canvas"></canvas><video id="cam-video" playsinline muted hidden></video>
+  <div id="cam" hidden><canvas id="cam-canvas" hidden></canvas><video id="cam-video" playsinline muted autoplay></video>
     <div id="cam-info"></div></div>
   <div id="diag"></div>
   <div id="queue"></div>

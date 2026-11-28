@@ -118,7 +118,7 @@ $('start').onclick = async () => {
 // Camera assist: only when the user taps it; detection runs on the phone, only equipment names are sent
 $('cam-btn').onclick = async () => {
   if (stopCam) { stopCam(); stopCam = null; seen = []; $('cam').hidden = true; $('cam-btn').textContent = 'Camera assist'; return }
-  $('cam').hidden = false; $('cam-info').textContent = 'Loading detector…'
+  $('cam').hidden = false; $('cam-info').textContent = 'Opening the camera… then loading the detector (a few seconds the first time)'
   try {
     const { startCamera } = await import('./camera.js')
     stopCam = await startCamera($('cam-video'), $('cam-canvas'), i => { seen = i.seen; $('cam-info').textContent = `${i.ms} ms per frame · seen: ${i.seen.join(', ') || 'no equipment'} · people are blacked out` })

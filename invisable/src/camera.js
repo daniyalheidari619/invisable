@@ -11,10 +11,18 @@ export function equipmentSeen(detections, memory, now, { minScore = 0.5, keepMs 
 }
 
 export async function startCamera(video, canvas, onInfo) {
-  const [, cocoSsd] = await Promise.all([import('@tensorflow/tfjs'), import('@tensorflow-models/coco-ssd')])
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('this browser gives pages no camera (open the https address in Safari or Chrome itself, not inside another app)')
+  // Camera first, straight from the tap, and shown at once: an iPhone may refuse a camera asked for seconds later, and does not
+  // decode a video that is display:none. The detector loads while the live picture is already on screen.
+  video.classList.remove('bg'); canvas.hidden = true
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: 640, height: 480 }, audio: false })
   video.srcObject = stream; await video.play()
-  const model = await cocoSsd.load({ base: 'lite_mobilenet_v2' }) // smallest model: ~20–30 frames/s on a recent phone
+  let model
+  try {
+    const [, cocoSsd] = await Promise.all([import('@tensorflow/tfjs'), import('@tensorflow-models/coco-ssd')])
+    model = await cocoSsd.load({ base: 'lite_mobilenet_v2' }) // smallest model: ~20–30 frames/s on a recent phone
+  } catch (e) { stream.getTracks().forEach(t => t.stop()); throw new Error(`detector did not load (${e.message})`) }
+  video.classList.add('bg'); canvas.hidden = false // the video keeps playing, tiny and transparent; the canvas shows it with the boxes
   const ctx = canvas.getContext('2d'), memory = new Map()
   let running = true
   const loop = async () => {

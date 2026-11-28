@@ -26,7 +26,7 @@ import { Ledger } from './ledger.js'
 const PORT = +process.env.PORT || 8787
 // MIN_DEVICES: a real area is shown only once this many devices reported there (privacy). Set MIN_DEVICES=1 for a demo with one phone.
 const store = new CellStore({ minDevices: process.env.MIN_DEVICES ? Math.max(1, +process.env.MIN_DEVICES || 1) : 3 })
-const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], verifier = new ReportVerifier()
+const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], verifier = new ReportVerifier(process.env.MAX_NEW_PER_HOUR ? { maxNewPerHour: Math.max(1, +process.env.MAX_NEW_PER_HOUR || 30) } : {}) // MAX_NEW_PER_HOUR: new phones per network per hour (default 30); raise it for an event where everyone shares one Wi-Fi
 // real and simulated theft-alarm state never mix: a simulated report cannot change a real vehicle's alarm
 const lastTrustedCell = { real: new Map(), sim: new Map() }
 const clients = new Set(), phoneEvents = new DeviceEvents(), history = new DeviceHistory(), issued = new Map()

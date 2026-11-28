@@ -91,10 +91,19 @@ label.ctl b { color: var(--ink); font: 500 13px var(--mono); }
 .who { font: 500 12px var(--mono); color: var(--ink2); display: inline-block; min-width: 118px; }
 .note { font-size: 13px; color: var(--ink2); }
 .hash { font: 400 12px var(--mono); word-break: break-all; }
-/* schematic orbit header (not to scale): real numbers come from the catalogue run */
-.orbit { position: relative; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: radial-gradient(900px 300px at 50% 130%, #123a5c 0%, #0b1a2b 45%, #0b0c0e 80%); }
-.orbit svg { display: block; width: 100%; height: auto; }
-.orbit text { font-family: var(--mono); }
+/* 3D orbit view */
+.orbit { position: relative; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: radial-gradient(700px 420px at 50% 55%, #0e2238 0%, #0b1420 55%, #0b0c0e 100%); }
+#globe { display: block; width: 100%; height: 440px; cursor: grab; touch-action: none; }
+#globe:active { cursor: grabbing; }
+.g-head { position: absolute; top: 14px; left: 16px; display: flex; gap: 12px; align-items: center; }
+.g-k { font: 500 10px var(--mono); letter-spacing: 0.24em; color: var(--ink2); }
+.g-read { position: absolute; top: 14px; right: 16px; text-align: right; display: flex; flex-direction: column; gap: 2px; }
+.g-read b { font: 600 26px/1.1 var(--display); color: #fff; font-variant-numeric: tabular-nums; }
+.g-read span { font: 500 11px var(--mono); color: var(--ink2); letter-spacing: 0.06em; }
+.g-ctl { position: absolute; left: 16px; right: 16px; bottom: 38px; display: flex; gap: 12px; align-items: center; }
+.g-ctl input { flex: 1; }
+.g-note { position: absolute; left: 16px; right: 16px; bottom: 10px; max-width: none; font-size: 11px; color: var(--ink2); }
+@media (max-width: 700px) { #globe { height: 380px; } .g-read b { font-size: 20px; } .g-note { position: static; padding: 0 16px 10px; } .g-ctl { bottom: 8px; position: static; padding: 8px 16px; } }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font: 500 12px/1.5 var(--mono); padding: 6px 9px; border-radius: 5px; display: none; z-index: 5; max-width: 260px; }
 details summary { cursor: pointer; font-weight: 600; }
 .ok { color: var(--good); font-weight: 600; } .fail { color: var(--bad); font-weight: 600; }
@@ -114,17 +123,13 @@ details summary { cursor: pointer; font-weight: 600; }
 
   <!-- ============ TONIGHT ============ -->
   <section class="view" id="v-tonight">
-    <div class="orbit" aria-label="Schematic of the flagged pair, not to scale"><svg viewBox="0 0 1100 250" role="img">
-      <defs><radialGradient id="eg" cx="50%" cy="0%" r="100%"><stop offset="0" stop-color="#1d4f7a"/><stop offset="1" stop-color="#0b1a2b"/></radialGradient></defs>
-      <path d="M-50 330 Q550 120 1150 330 L1150 260 L-50 260 Z" fill="url(#eg)" opacity=".9"/>
-      <path d="M-50 330 Q550 120 1150 330" fill="none" stroke="#5ce4ff" stroke-opacity=".55" stroke-width="1.5"/>
-      <path d="M-20 236 Q550 30 1120 236" fill="none" stroke="#5ce4ff" stroke-opacity=".5" stroke-width="1" stroke-dasharray="3 5"/>
-      <g id="orb-target"><rect x="632" y="92" width="14" height="14" fill="none" stroke="#5ce4ff" stroke-width="2"/><text x="656" y="98" fill="#e6e9ee" font-size="14" id="orb-target-name"></text><text x="656" y="114" fill="#8b96a3" font-size="10" letter-spacing="2">PROTECTED ASSET</text></g>
-      <g id="orb-other"><rect x="392" y="103" width="14" height="14" fill="none" stroke="#f5a623" stroke-width="2"/><text x="382" y="109" fill="#e6e9ee" font-size="14" text-anchor="end" id="orb-other-name"></text><text x="382" y="125" fill="#f5a623" font-size="10" letter-spacing="2" text-anchor="end">PARKED IN THE SAME ORBIT</text></g>
-      <line x1="410" y1="106" x2="628" y2="99" stroke="#f5a623" stroke-opacity=".7" stroke-width="1"/>
-      <text x="519" y="88" fill="#f5a623" font-size="15" text-anchor="middle" id="orb-sep"></text>
-      <text x="20" y="28" fill="#8b96a3" font-size="10" letter-spacing="3">ORBITAL SITUATION · SCHEMATIC, NOT TO SCALE</text>
-    </svg></div>
+    <div class="orbit">
+      <canvas id="globe" aria-label="3D view of the two satellites in their shared orbit"></canvas>
+      <div class="g-head"><span class="g-k">ORBITAL SITUATION</span><span class="pill" id="g-level"></span></div>
+      <div class="g-read"><b id="g-sep"></b><span id="g-when"></span></div>
+      <div class="g-ctl"><button id="g-play" type="button" class="primary">▶ Replay October 2026</button><input type="range" id="g-scrub" min="0" max="1" value="0" aria-label="Replay position" hidden><button id="g-live" type="button" hidden>Back to tonight</button></div>
+      <p class="g-note">Orbit inclination, altitude, separation and alert level come from tracking data. Earth's rotation and where the pair sits along the orbit are illustrative. Drag to turn.</p>
+    </div>
     <div class="banner real" id="tn-banner"></div>
     <div class="tiles" id="tn-tiles"></div>
     <div class="card"><h2>Flagged now</h2><div id="tn-flagged"></div></div>
@@ -619,7 +624,6 @@ details summary { cursor: pointer; font-weight: 600; }
       { k: 'On the watchlist', v: String(T.watch.length), d: 'Same orbit plane, not yet parked', c: 'var(--l1)' }
     ];
     $('tn-tiles').innerHTML = tl.map(function (x) { return '<div class="tile" style="border-top-color:' + x.c + '"><span class="k">' + x.k + '</span><span class="v">' + x.v + '</span><span class="d">' + x.d + '</span></div>'; }).join('');
-    if (T.flagged[0]) { $('orb-target-name').textContent = T.flagged[0].target; $('orb-other-name').textContent = T.flagged[0].other; $('orb-sep').textContent = T.flagged[0].along + ' km ' + T.flagged[0].side; }
     $('tn-flagged').innerHTML = T.flagged.map(function (f) {
       return '<div class="step"><div><span class="pill">' + pill(f.level) + '</span></div><div style="display:flex;flex-direction:column;gap:8px"><div><b>' + esc(f.target) + '</b> <span class="muted">(' + esc(f.targetOwner) + ')</span></div><div>' + esc(f.other) + ' <span class="muted">(' + esc(f.otherOwner) + ')</span> is ' + n(f.along) + ' km ' + f.side + ' in the same orbit: plane angle ' + f.plane.toFixed(3) + ' deg, altitude offset ' + (f.da >= 0 ? '+' : '') + f.da.toFixed(2) + ' km.</div><div class="note">' + esc(f.note) + '</div></div></div>';
     }).join('');
@@ -636,6 +640,81 @@ details summary { cursor: pointer; font-weight: 600; }
 
   /* ---------- routing ---------- */
   var VIEWS = ['tonight', 'warn', 'harden', 'recover', 'prove', 'evidence', 'limits'], recDone = false;
+  /* ---------- 3D orbit view (canvas, orthographic) ---------- */
+  (function globe() {
+    var cv = $('globe'); if (!cv || !FN) return;
+    var cx = cv.getContext('2d'), LAND = OWN.land || [], HEX = ['#5b6877', '#5ce4ff', '#f5a623', '#ff8a3d', '#ff3b4a', '#b3202c'];
+    var RE = 6371, ALT = 545, INC = 97.86 * Math.PI / 180, NODE = -0.55;            // sun-synchronous orbit of the pair: 97.86 deg, about 545 km (from tracking data)
+    var yaw = 0.5, tilt = 0.42, spin = 0, phase = 1.1, last = 0, drag = null;
+    var pair = FN.tonight.flagged[0], live = { level: pair.level, along: (pair.side === 'behind' ? -1 : 1) * pair.along, when: 'Catalogue run · ' + FN.asOf }, cur = live;
+    // replay: the ladder run on the real series, one tick an hour
+    var rep = null, ri = 0, playing = false;
+    if (RD) { var ob = RD.obs.map(function (o) { return { t: o[0] + 3.5 * H, range_km: o[1], along_km: o[2], da_km: o[3], plane_deg: o[4] }; });
+      var rr = L.run(ob, {}, { start: RD.window[0], end: RD.window[1], stepMin: 60 }), k = 0;
+      rep = rr.ticks.map(function (tk) { while (k < ob.length - 1 && ob[k + 1].t <= tk.t) k++; return { level: tk.level, along: ob[k].along_km, range: tk.range_km, t: tk.t }; });
+      $('g-scrub').max = rep.length - 1; }
+    function size() { var r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1); cv.width = r.width * d; cv.height = r.height * d; cx.setTransform(d, 0, 0, d, 0, 0); }
+    function proj(v, R, w, h) {   // rotate into the camera frame; x towards the viewer
+      var cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tilt), stl = Math.sin(tilt);
+      var x1 = v[0] * cy + v[1] * sy, y1 = -v[0] * sy + v[1] * cy, z1 = v[2];
+      var x2 = x1 * ct + z1 * stl, z2 = -x1 * stl + z1 * ct;
+      return { x: w / 2 + y1 * R, y: h * 0.5 - z2 * R, d: x2 };
+    }
+    function ll(lon, lat) { var a = (lon * Math.PI / 180) + spin, b = lat * Math.PI / 180; return [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]; }
+    function orb(u, k) { var cn = Math.cos(NODE), sn = Math.sin(NODE), ci = Math.cos(INC), si = Math.sin(INC), cu = Math.cos(u), su = Math.sin(u);
+      return [k * (cu * cn - su * sn * ci), k * (cu * sn + su * cn * ci), k * su * si]; }
+    function draw() {
+      var r = cv.getBoundingClientRect(), w = r.width, h = r.height; if (!w) return;   // tab not shown yet
+      if (Math.abs(cv.width / (Math.min(2, window.devicePixelRatio || 1)) - w) > 1) size();
+      var R = Math.min(w, h) * 0.40, K = (RE + ALT) / RE, i, p, q;
+      cx.clearRect(0, 0, w, h);
+      var g = cx.createRadialGradient(w / 2, h / 2, R * 0.96, w / 2, h / 2, R * 1.22); g.addColorStop(0, 'rgba(92,228,255,.30)'); g.addColorStop(1, 'rgba(92,228,255,0)');
+      cx.fillStyle = g; cx.beginPath(); cx.arc(w / 2, h / 2, R * 1.22, 0, 7); cx.fill();                       // atmosphere
+      g = cx.createRadialGradient(w / 2 - R * 0.45, h / 2 - R * 0.4, R * 0.1, w / 2, h / 2, R); g.addColorStop(0, '#173650'); g.addColorStop(1, '#070d14');
+      cx.fillStyle = g; cx.beginPath(); cx.arc(w / 2, h / 2, R, 0, 7); cx.fill();                               // ocean, lit from the upper left
+      cx.save(); cx.beginPath(); cx.arc(w / 2, h / 2, R, 0, 7); cx.clip();
+      cx.fillStyle = 'rgba(120,160,190,.22)'; cx.strokeStyle = 'rgba(160,200,230,.35)'; cx.lineWidth = 0.6;
+      LAND.forEach(function (ring) { var any = false; cx.beginPath();
+        for (i = 0; i < ring.length; i++) { p = proj(ll(ring[i][0], ring[i][1]), R, w, h);
+          if (p.d < 0) { var dx = p.x - w / 2, dy = p.y - h / 2, m = Math.hypot(dx, dy) || 1; p.x = w / 2 + dx / m * R; p.y = h / 2 + dy / m * R; } else any = true;   // hidden points slide to the limb
+          i ? cx.lineTo(p.x, p.y) : cx.moveTo(p.x, p.y); }
+        if (any) { cx.closePath(); cx.fill(); cx.stroke(); } });
+      cx.strokeStyle = 'rgba(92,228,255,.08)'; cx.lineWidth = 0.5;                                              // graticule
+      for (var lat = -60; lat <= 60; lat += 30) { cx.beginPath(); for (i = 0; i <= 72; i++) { p = proj(ll(i * 5, lat), R, w, h); if (p.d > 0) cx.lineTo(p.x, p.y); else cx.moveTo(p.x, p.y); } cx.stroke(); }
+      for (var lon = 0; lon < 360; lon += 30) { cx.beginPath(); for (i = -18; i <= 18; i++) { p = proj(ll(lon, i * 5), R, w, h); if (p.d > 0) cx.lineTo(p.x, p.y); else cx.moveTo(p.x, p.y); } cx.stroke(); }
+      cx.restore();
+      var col = HEX[cur.level], hid = function (o) { return o.d < 0 && Math.hypot(o.x - w / 2, o.y - h / 2) < R; };
+      for (i = 0; i < 180; i++) { p = proj(orb(i * Math.PI / 90, K), R, w, h); q = proj(orb((i + 1) * Math.PI / 90, K), R, w, h); if (hid(p) || hid(q)) continue;   // the shared orbit
+        cx.strokeStyle = 'rgba(92,228,255,' + (p.d > 0 ? 0.75 : 0.22) + ')'; cx.lineWidth = p.d > 0 ? 1.4 : 1; cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(q.x, q.y); cx.stroke(); }
+      var du = cur.along / (RE + ALT), a = proj(orb(phase, K), R, w, h), b = proj(orb(phase + du, K), R, w, h), near = Math.abs(cur.along) < 60;
+      if (!near) { cx.strokeStyle = col; cx.lineWidth = 2; cx.beginPath();                                      // arc between the two, in the alert colour
+        for (i = 0; i <= 24; i++) { p = proj(orb(phase + du * i / 24, K), R, w, h); if (hid(p)) { cx.stroke(); cx.beginPath(); continue; } cx.lineTo(p.x, p.y); } cx.stroke(); }
+      function sat(o, c, name, sub, lx) { if (hid(o)) return; cx.strokeStyle = c; cx.lineWidth = 2; cx.strokeRect(o.x - 6, o.y - 6, 12, 12); cx.fillStyle = c; cx.fillRect(o.x - 2, o.y - 2, 4, 4);
+        cx.textAlign = lx > 0 ? 'left' : 'right'; cx.font = '500 13px "IBM Plex Mono", monospace'; cx.fillStyle = '#e6e9ee'; cx.fillText(name, o.x + lx, o.y - 2);
+        cx.font = '500 9px "IBM Plex Mono", monospace'; cx.fillStyle = c; cx.fillText(sub, o.x + lx, o.y + 11); }
+      if (near && !hid(a)) { var pulse = 14 + 5 * Math.sin(last / 220); cx.strokeStyle = col; cx.globalAlpha = 0.7; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(a.x, a.y, pulse, 0, 7); cx.stroke(); cx.globalAlpha = 1; }
+      sat(a, '#5ce4ff', pair.target, 'PROTECTED ASSET', 14);
+      sat(b, col, pair.other, L.LEVELS[cur.level], near ? -14 : (b.x < a.x ? -14 : 14));
+      $('g-level').innerHTML = pill(cur.level);
+      $('g-sep').textContent = cur.range != null && cur.range < 20 ? fmtKm(cur.range) : Math.abs(Math.round(cur.along)).toLocaleString() + ' km ' + (cur.along < 0 ? 'behind' : 'ahead');
+      $('g-when').textContent = cur.t ? fmtT(cur.t) + ' UTC · replay of real tracking data' : cur.when;
+    }
+    function frame(ts) { var dt = Math.min(100, ts - last); last = ts;
+      if (!drag) spin += dt * 0.00004; phase += dt * 0.00018;
+      if (playing && rep) { ri += dt * 0.012; if (ri >= rep.length - 1) { ri = rep.length - 1; playing = false; $('g-play').textContent = '▶ Replay October 2026'; } cur = rep[Math.floor(ri)]; $('g-scrub').value = Math.floor(ri); }
+      draw(); requestAnimationFrame(frame); }
+    $('g-play').hidden = !rep;
+    $('g-play').onclick = function () { if (!playing && ri >= rep.length - 1) ri = 0; playing = !playing; this.textContent = playing ? '❚❚ Pause' : '▶ Replay October 2026'; $('g-scrub').hidden = $('g-live').hidden = false; cur = rep[Math.floor(ri)]; };
+    $('g-scrub').oninput = function () { ri = +this.value; playing = false; $('g-play').textContent = '▶ Replay October 2026'; cur = rep[ri]; };
+    $('g-live').onclick = function () { playing = false; cur = live; $('g-scrub').hidden = this.hidden = true; $('g-play').textContent = '▶ Replay October 2026'; };
+    cv.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', function (e) { if (!drag) return; yaw -= (e.clientX - drag.x) * 0.006; tilt = Math.max(-1.3, Math.min(1.3, tilt + (e.clientY - drag.y) * 0.006)); drag = { x: e.clientX, y: e.clientY }; });
+    cv.addEventListener('pointerup', function () { drag = null; });
+    window.addEventListener('resize', function () { size(); draw(); });
+    size();
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) draw(); else requestAnimationFrame(frame);
+  })();
+
   function route() {
     var h = (location.hash || (FN ? '#tonight' : '#warn')).slice(1); if (VIEWS.indexOf(h) < 0) h = FN ? 'tonight' : 'warn';
     VIEWS.forEach(function (v) { $('v-' + v).classList.toggle('on', v === h); });

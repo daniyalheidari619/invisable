@@ -11,5 +11,9 @@
   "license": "ISC",
   "dependencies": {
     "satellite.js": "^5.0.0"
+  },
+  "devDependencies": {
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
   }
 }

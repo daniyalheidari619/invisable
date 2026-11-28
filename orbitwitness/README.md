@@ -18,6 +18,8 @@ CASSINI Hackathon #12 · Challenge 1: cybersecurity for space-based strategic en
 - `dist/orbitwitness-offline.html` — double-click. Everything is inline; no network needed.
 - `dist/index.html` — the same page for hosting; it loads the SGP4 library from a CDN.
 
+The **Tonight** tab opens on a 3D globe with the flagged pair in their shared orbit; **Replay October 2026** plays the approach from the real series (separation, alert level and date update as it runs). Orbit inclination, altitude, separation and alert level come from tracking data; Earth's rotation and the pair's position along the orbit are illustrative. Coastlines are Natural Earth 110m (public domain), inlined at build time.
+
 Seven sections: **Tonight** (a run on the whole public catalogue, frozen at the time shown), **Warn** (the alert ladder on real tracking data for the October 2026 approach, with what standard collision screening predicted alongside), **Harden**, **Recover**, **Prove**, **Evidence** (four real approaches, false-alarm count, Copernicus comparison), **Limits and data**.
 
 ## What is real and what is not

@@ -11,7 +11,8 @@
     "start": "node server/index.js",
     "server": "node server/index.js",
     "check": "node tools/check_recording.mjs",
-    "demo": "vite build && node server/index.js"
+    "demo": "vite build && node server/index.js",
+    "record:demo": "bash scripts/record-demo.sh"
   },
   "dependencies": {
     "@tensorflow-models/coco-ssd": "^2.2.3",

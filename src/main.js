@@ -348,6 +348,8 @@ const STEPS = [
     () => { showTab('alerts'); click('sim-waste') }, 'alarms'],
   ['Proof, not just alerts: a signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',
     () => { showTab('evidence'); click('make-cert') }, 'cert-out'],
+  ['The attacker owns the radio spectrum, so the proof travels over light: fibre between LitPOS stations and laser links via satellite. In the model that just opened, jam the radio and the laser path still delivers every signed verdict (concept model, not flight hardware).',
+    () => window.open('/optical.html?jam=1', '_blank'), 'cert-out'],
 ]
 // bring the card the caption talks about into view once the step has drawn it
 const focusCard = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 1500)
@@ -370,6 +372,8 @@ document.getElementById('demo-start').onclick = async () => {
   document.body.classList.add('demo-open'); document.getElementById('demo-bar').hidden = false; step = -1; runStep()
 }
 document.getElementById('demo-next').onclick = runStep
+// /?autodemo=1 plays the tour by itself (used by scripts/record-demo.sh for the backup video); the last step is left to a click, since browsers block pop-ups without one
+if (new URLSearchParams(location.search).has('autodemo')) setTimeout(() => { click('demo-start'); const t = setInterval(() => step >= STEPS.length - 2 ? clearInterval(t) : runStep(), 7000) }, 3000)
 document.getElementById('demo-exit').onclick = endDemo
 
 // Trackpad pinch: Chrome/Firefox send ctrl+wheel, Safari sends gesture events; without this the page zooms instead of the map

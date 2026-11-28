@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitWitness</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: an operations console. One column, summary tiles first, then the plot, then detail. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --ink: #14202b; --ink2: #5a6774; --line: #dde3e9; --grid: #e7ebef;
+  --accent: #0f5f93; --accent-soft: #e3eff7;
+  --l0: #98a4b0; --l1: #257de0; --l2: #fbb315; --l3: #f18a59; --l4: #dc3c3d; --l5: #8a1c1d;
+  --series1: #257de0; --series2: #f47230; --good: #0aac23; --bad: #dc3c3d;
+  --display: "Archivo", "Arial Narrow", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b1117; --surface: #141c25; --ink: #e9eef3; --ink2: #98a5b2; --line: #263340; --grid: #1f2a35;
+  --accent: #62aee6; --accent-soft: #162a3a; --l0: #6f7c89; --l1: #338ced; --l5: #b93a3b; --series1: #338ced; --series2: #e76624; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0b1117; --surface: #141c25; --ink: #e9eef3; --ink2: #98a5b2; --line: #263340; --grid: #1f2a35;
+  --accent: #62aee6; --accent-soft: #162a3a; --l0: #6f7c89; --l1: #338ced; --l5: #b93a3b; --series1: #338ced; --series2: #e76624; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 64px; display: flex; flex-direction: column; gap: 18px; }
+header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+h1 { font: 800 30px/1 var(--display); font-stretch: 112%; letter-spacing: -0.01em; margin: 0; }
+h1 small { display: block; font: 500 14px/1.4 var(--body); color: var(--ink2); margin-top: 6px; letter-spacing: 0; }
+h2 { font: 700 18px/1.2 var(--display); margin: 0; text-wrap: balance; }
+h3 { font: 600 13px/1.2 var(--body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink2); margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--ink2); }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+nav.tabs a { padding: 9px 14px; text-decoration: none; color: var(--ink2); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+nav.tabs a:hover { color: var(--ink); }
+nav.tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
+nav.tabs a span { font: 500 12px var(--mono); color: var(--ink2); margin-right: 6px; }
+section.view { display: none; flex-direction: column; gap: 18px; }
+section.view.on { display: flex; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.banner { border-left: 4px solid var(--l2); background: var(--surface); border-radius: 4px; padding: 10px 14px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.banner.real { border-left-color: var(--good); }
+.banner b { font-weight: 600; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; border-top: 4px solid var(--l0); display: flex; flex-direction: column; gap: 4px; }
+.tile .k { font: 600 12px/1.3 var(--body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink2); }
+.tile .v { font: 700 30px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tile .v small { font: 500 14px var(--body); color: var(--ink2); margin-left: 4px; }
+.tile .d { font-size: 13px; color: var(--ink2); }
+.row { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 820px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border-radius: 999px; font: 600 12px/1.6 var(--mono); border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+.pill i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.plot { width: 100%; overflow-x: auto; }
+.plot svg { display: block; width: 100%; min-width: 640px; height: auto; font-family: var(--body); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--ink2); }
+.legend i.dash { border-top-style: dashed; }
+.legend i.box { height: 10px; border: 0; background: var(--ink2); opacity: 0.18; }
+.legend i.dot { width: 7px; height: 7px; border: 0; border-radius: 50%; background: var(--ink2); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th { text-align: left; font: 600 12px/1.3 var(--body); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink2); padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+td.mono { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+dl.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+dl.facts dt { color: var(--ink2); }
+dl.facts dd { margin: 0; font-family: var(--mono); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+button, select, input[type="number"] { font: 500 14px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; }
+button { cursor: pointer; font-weight: 600; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] button.primary { color: #06121b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary { color: #06121b; } }
+button:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"] { accent-color: var(--accent); width: 100%; }
+label.ctl { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); min-width: 150px; flex: 1; }
+label.ctl b { color: var(--ink); font: 500 13px var(--mono); }
+.ctl-head { display: flex; justify-content: space-between; gap: 8px; }
+.step { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 18px; padding: 14px 0; border-top: 1px solid var(--grid); }
+.step:first-of-type { border-top: 0; }
+@media (max-width: 640px) { .step { grid-template-columns: minmax(0, 1fr); } }
+.who { font: 500 12px var(--mono); color: var(--ink2); display: inline-block; min-width: 118px; }
+.note { font-size: 13px; color: var(--ink2); }
+.hash { font: 400 12px var(--mono); word-break: break-all; }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font: 500 12px/1.5 var(--mono); padding: 6px 9px; border-radius: 5px; display: none; z-index: 5; max-width: 260px; }
+details summary { cursor: pointer; font-weight: 600; }
+.ok { color: var(--good); font-weight: 600; } .fail { color: var(--bad); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>OrbitWitness<small>Collision warnings assume nobody is steering. This watches for the ones who are.</small></h1>
+    <div class="row"><span class="pill" id="src-pill"><i style="background:var(--l2)"></i>Reconstruction</span></div>
+  </header>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#tonight">Tonight</a><a href="#warn"><span>1</span>Warn</a><a href="#harden"><span>2</span>Harden</a><a href="#recover"><span>3</span>Recover</a><a href="#prove"><span>4</span>Prove</a><a href="#evidence">Evidence</a><a href="#limits">Limits and data</a>
+  </nav>
+
+  <!-- ============ TONIGHT ============ -->
+  <section class="view" id="v-tonight">
+    <div class="banner real" id="tn-banner"></div>
+    <div class="tiles" id="tn-tiles"></div>
+    <div class="card"><h2>Flagged now</h2><div id="tn-flagged"></div></div>
+    <div class="card"><h2>On the watchlist, not yet parked</h2>
+      <div class="scroll"><table id="tn-watch"><thead><tr><th>Satellite</th><th>Other object</th><th class="num">Plane angle</th><th class="num">Altitude offset</th><th class="num">Along-track</th><th class="num">Closing</th><th>Outlook</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">Outlooks assume neither object manoeuvres. That assumption is what this tool exists to question, so read them as "no earlier than".</p>
+    </div>
+  </section>
+
+  <!-- ============ EVIDENCE ============ -->
+  <section class="view" id="v-evidence">
+    <div class="card"><h2>Four deliberate approaches, 2010 to 2026</h2>
+      <p>Every approach in low orbit we could find where both objects have public tracking history and came from different launches. Lead is from the first Parked or Approach alert to the first element set inside 5 km.</p>
+      <div class="scroll"><table id="ev-events"><thead><tr><th>Approach</th><th>By</th><th>First alert</th><th>Inside 5 km</th><th class="num">Warning</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">The 2013 case is a miss for early warning: the object arrived from a different altitude within hours of joining the plane. For 2010 and 2013 the catalogue's publication times are unreliable, so those rows use the orbit epoch.</p>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>How often it cries wolf</h2><ul class="plain" id="ev-quiet"></ul></div>
+      <div class="card"><h2>Who said what, and when</h2><div class="scroll"><table id="ev-public"><thead><tr><th>UTC</th><th>Source</th></tr></thead><tbody></tbody></table></div>
+        <p class="note">Dates for other sources are as reported in the press; times of day are approximate.</p></div>
+    </div>
+    <div class="card"><h2>Measured against Copernicus</h2>
+      <p id="ev-ruler"></p>
+      <p class="note">This is why the tracking floor is set at 1 km, and why a defended satellite should supply its own navigation-receiver orbit: for that satellite the error disappears, leaving only the other object's.</p>
+    </div>
+  </section>
+
+  <!-- ============ WARN ============ -->
+  <section class="view" id="v-warn">
+    <div class="banner" id="src-banner"></div>
+    <div class="tiles" id="warn-tiles"></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="plot-title">Separation between the two satellites</h2>
+        <label class="row note" for="ca-select">Closest approach per
+          <select id="ca-select"></select></label>
+      </div>
+      <div class="plot" id="plot"></div>
+      <div class="legend" id="plot-legend"></div>
+      <div class="row">
+        <button id="play" class="primary" type="button">Play</button>
+        <div style="flex:1; min-width:220px"><input type="range" id="scrub" min="0" max="1" value="1" aria-label="Replay time"></div>
+        <span class="pill" id="now-time"></span>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h2>At this moment</h2><span class="pill" id="now-level"></span></div>
+        <dl class="facts" id="now-facts"></dl>
+        <h3>Why</h3><ul class="plain" id="now-why"></ul>
+      </div>
+      <div class="card">
+        <h2>What the operator does now</h2>
+        <ul class="plain" id="now-actions"></ul>
+        <p class="note" id="now-doesnot"></p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Alert log</h2>
+      <div class="scroll"><table id="log"><thead><tr><th>UTC</th><th>Change</th><th>Reason</th><th class="num">Before closest approach</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2>Thresholds</h2><button id="reset" type="button">Reset</button></div>
+      <div class="row" id="controls"></div>
+      <p class="note">Every change re-runs the ladder in this page. The defaults come from the project's orbital analysis: 0.16 degrees of plane angle keeps cross-track distance near 19 km, and 1 km is the resolution floor of public element sets.</p>
+    </div>
+    <div class="card">
+      <h2>Run it on real element sets</h2>
+      <p>Load the element-set history for the other object and for your satellite, one text file each (two-line format). The page computes separation with SGP4 and runs the same ladder.</p>
+      <div class="row">
+        <label class="ctl">Other object <input type="file" id="f-chaser" accept=".txt,.tle,.3le,text/plain"></label>
+        <label class="ctl">Your satellite <input type="file" id="f-target" accept=".txt,.tle,.3le,text/plain"></label>
+        <button id="run-tle" class="primary" type="button">Run on these files</button>
+        <button id="back-recon" type="button">Back to the October 2026 data</button>
+      </div>
+      <p class="note" id="tle-msg"></p>
+    </div>
+  </section>
+
+  <!-- ============ HARDEN ============ -->
+  <section class="view" id="v-harden">
+    <div class="card">
+      <h2>One ladder, six levels</h2>
+      <p>Each level names a trigger the tracking data can show, the actions it sets off, and what it leaves unsolved. Every action uses commands and procedures an operator already has.</p>
+      <div id="steps"></div>
+    </div>
+  </section>
+
+  <!-- ============ RECOVER ============ -->
+  <section class="view" id="v-recover">
+    <div class="banner"><b>Planning model.</b> Circular orbits with nodal drift over a rotating Earth. A pass counts when the target lies within reach of the ground track. The Sentinel-1 rows use nominal orbit geometry, which shows when a satellite is overhead, not what it is scheduled to image.</div>
+    <div class="card">
+      <h2>Lose one satellite, then plan the recovery</h2>
+      <div class="row">
+        <label class="ctl">Target <select id="r-preset"></select></label>
+        <label class="ctl">Latitude <input type="number" id="r-lat" step="0.1" min="-85" max="85"></label>
+        <label class="ctl">Longitude <input type="number" id="r-lon" step="0.1" min="-180" max="180"></label>
+        <label class="ctl">Satellite lost <select id="r-lost"></select></label>
+        <label class="ctl"><span class="ctl-head">Reach either side of track <b id="r-reach-v"></b></span><input type="range" id="r-reach" min="150" max="500" step="25"></label>
+        <label class="ctl">Phasing altitude offset <select id="r-off"><option value="10">10 km</option><option value="20" selected>20 km</option><option value="50">50 km</option></select></label>
+      </div>
+    </div>
+    <div class="tiles" id="rec-tiles"></div>
+    <div class="card">
+      <h2>Passes over the target, 14 days</h2>
+      <div class="plot" id="rec-plot"></div>
+      <div class="legend" id="rec-legend"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Options compared</h2>
+        <div class="scroll"><table id="rec-table"><thead><tr><th>Option</th><th class="num">Passes</th><th class="num">Longest gap</th><th class="num">Mean gap</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2>The plan</h2>
+        <ul class="plain" id="rec-plan"></ul>
+        <h3>Plan hash</h3><div class="hash" id="rec-hash"></div>
+        <p class="note">The plan is computed only from the inputs above. Anyone with the same inputs gets the same hash, so a participant can refuse the plan but cannot quietly change it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PROVE ============ -->
+  <section class="view" id="v-prove">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2>Evidence record for this run</h2><span id="chain-status"></span></div>
+      <p>Each record carries the hash of the one before it. Editing, removing or reordering any record changes every later hash, so whoever holds the last hash can detect it.</p>
+      <div class="scroll"><table id="chain"><thead><tr><th class="num">#</th><th>UTC</th><th>Record</th><th>Hash</th></tr></thead><tbody></tbody></table></div>
+      <div class="row">
+        <button id="tamper" type="button">Alter record 3 and re-check</button>
+        <button id="restore" type="button">Restore</button>
+        <button id="copy-chain" type="button">Copy record as JSON</button>
+        <span class="note" id="copy-msg"></span>
+      </div>
+      <p class="note">Time stamps here come from the replay clock. In operation they should come from a station clock disciplined by Galileo with navigation-message authentication, and the last hash should go to a party outside the operator after every change.</p>
+    </div>
+  </section>
+
+  <!-- ============ LIMITS ============ -->
+  <section class="view" id="v-limits">
+    <div class="card">
+      <h2>What is real here and what is not</h2>
+      <div class="scroll"><table><thead><tr><th>Part</th><th>Status</th><th>What would make it real</th></tr></thead><tbody>
+        <tr><td>Ladder logic</td><td>Working code, 22 automated tests, run on four real approaches</td><td>More events, and an independent review of the thresholds</td></tr>
+        <tr><td>October 2026 replay</td><td>Real public tracking data, alerts timed to publication</td><td>Nothing; a reconstruction from published milestones is kept in the code for comparison</td></tr>
+        <tr><td>Tonight</td><td>A real run on the public catalogue, frozen at the time shown</td><td>A scheduled job that repeats it every few hours</td></tr>
+        <tr><td>Element-set path</td><td>Working code (SGP4), run on real history</td><td>Use of the defended satellite's own navigation-receiver orbit</td></tr>
+        <tr><td>Tracking source</td><td>Public element sets</td><td>EU SST tracking through its service portal</td></tr>
+        <tr><td>Recovery model</td><td>Simplified geometry, example fleet</td><td>The operator's real fleet and sensor limits</td></tr>
+        <tr><td>Sentinel-1 bridge</td><td>Nominal orbit geometry</td><td>Acquisitions from the Copernicus catalogue (the command-line tool has the query; it has not been run against the live service)</td></tr>
+        <tr><td>Evidence record</td><td>Working hash chain, no signature, replay clock</td><td>A signing key held outside the operator and Galileo-authenticated time</td></tr>
+      </tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Known limits</h2>
+      <ul class="plain">
+        <li>It warns and records. It does not stop an approach.</li>
+        <li>Under about 1 km, public element sets cannot separate two objects, and they cannot say which is which.</li>
+        <li>The watchlist is not an alarm. Satellites launched together share a plane for years.</li>
+        <li>Raising a level on silence will produce false alarms whenever the catalogue is late for ordinary reasons.</li>
+        <li>The hardening steps are procedures. If the ground segment is already compromised they can be bypassed; closing that needs independent hardware on the satellite.</li>
+        <li>Thresholds were set on the 2026 encounter and then run unchanged on three earlier ones. One of the four gave only hours of warning.</li>
+        <li>It cannot tell a deliberate approach from a satellite that shares an orbit for ordinary reasons. It flags both.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>EU space data in the design</h2>
+      <div class="scroll"><table><thead><tr><th>Asset</th><th>Job</th><th>In this build</th></tr></thead><tbody>
+        <tr><td>Copernicus precise orbits</td><td>The ruler: measures how wrong public tracking is, and gives the exact position of EU satellites being defended</td><td>Used to set the tracking floor (Evidence tab)</td></tr>
+        <tr><td>EU SST</td><td>Independent tracking of the other object</td><td>Stood in for by the US public catalogue</td></tr>
+        <tr><td>Galileo</td><td>Authenticated time for the evidence record; the defended satellite's own orbit</td><td>Not connected</td></tr>
+        <tr><td>Copernicus Sentinel-1</td><td>Bridging radar coverage after a loss</td><td>Nominal geometry in the page; catalogue query in the command-line tool</td></tr>
+      </tbody></table></div>
+    </div>
+  </section>
+</div>
+<div id="tip"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
+<script>
+/* OrbitWitness engine — orbital helpers. Plain script: works in Node (module.exports) and in a browser (window.OW.orbit). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else (root.OW = root.OW || {}).orbit = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var MU = 398600.4418;          // km^3/s^2
+  var RE = 6378.137;             // km
+  var J2 = 1.08262668e-3;
+  var OMEGA_E = 7.2921159e-5;    // rad/s
+  var D2R = Math.PI / 180, R2D = 180 / Math.PI;
+
+  function meanMotion(a) { return Math.sqrt(MU / (a * a * a)); }             // rad/s
+  function period(a) { return 2 * Math.PI / meanMotion(a); }                 // s
+  function smaFromMeanMotion(nRadPerSec) { return Math.cbrt(MU / (nRadPerSec * nRadPerSec)); }
+  /* Along-track drift for a small semi-major-axis offset: 3*pi*da per orbit (9.425 km per orbit per km). */
+  function driftKmPerOrbit(daKm) { return 3 * Math.PI * daKm; }
+  function driftKmPerDay(a, daKm) { return driftKmPerOrbit(daKm) * 86400 / period(a); }
+  /* Angle between two orbit planes from inclination and node (degrees). */
+  function planeAngleDeg(i1, raan1, i2, raan2) {
+    var a = i1 * D2R, b = i2 * D2R, d = (raan1 - raan2) * D2R;
+    var c = Math.cos(a) * Math.cos(b) + Math.sin(a) * Math.sin(b) * Math.cos(d);
+    return Math.acos(Math.max(-1, Math.min(1, c))) * R2D;
+  }
+  function crossTrackKm(a, planeDeg) { return a * Math.sin(planeDeg * D2R); }
+  function nodalRate(a, incDeg) {                                             // rad/s, J2 secular
+    return -1.5 * meanMotion(a) * J2 * (RE / a) * (RE / a) * Math.cos(incDeg * D2R);
+  }
+  /* In-plane re-phasing by a temporary altitude offset.
+     time = arc / drift rate; dv = n*|da| for the round trip (two Hohmann-like transfers of n*|da|/2 each). */
+  function phasing(a, angleDeg, daKm) {
+    var arcKm = Math.abs(angleDeg) * D2R * a;
+    var orbits = arcKm / Math.abs(driftKmPerOrbit(daKm));
+    return {
+      arcKm: arcKm,
+      days: orbits * period(a) / 86400,
+      dvMs: meanMotion(a) * Math.abs(daKm) * 1000,
+      orbits: orbits
+    };
+  }
+  return { MU: MU, RE: RE, J2: J2, OMEGA_E: OMEGA_E, D2R: D2R, R2D: R2D,
+    meanMotion: meanMotion, period: period, smaFromMeanMotion: smaFromMeanMotion,
+    driftKmPerOrbit: driftKmPerOrbit, driftKmPerDay: driftKmPerDay,
+    planeAngleDeg: planeAngleDeg, crossTrackKm: crossTrackKm, nodalRate: nodalRate, phasing: phasing };
+});
+
+/* OrbitWitness engine — tamper-evident record. A hash chain: each record commits to the one before it,
+   so editing or removing any record changes every later hash. Signing and delivery to a third party are
+   deployment steps; the chain is what makes a signed head meaningful. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else (root.OW = root.OW || {}).evidence = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  function utf8(s) { var o = [], i, c; s = unescape(encodeURIComponent(s)); for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); o.push(c); } return o; }
+  function sha256(str) {
+    var b = utf8(str), l = b.length * 8, i, j, w = new Array(64);
+    b.push(0x80); while (b.length % 64 !== 56) b.push(0);
+    for (i = 7; i >= 0; i--) b.push(i > 3 ? 0 : (l >>> (i * 8)) & 255);
+    var h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    function r(x, n) { return (x >>> n) | (x << (32 - n)); }
+    for (i = 0; i < b.length; i += 64) {
+      for (j = 0; j < 16; j++) w[j] = (b[i + 4 * j] << 24) | (b[i + 4 * j + 1] << 16) | (b[i + 4 * j + 2] << 8) | b[i + 4 * j + 3];
+      for (j = 16; j < 64; j++) { var s0 = r(w[j - 15], 7) ^ r(w[j - 15], 18) ^ (w[j - 15] >>> 3), s1 = r(w[j - 2], 17) ^ r(w[j - 2], 19) ^ (w[j - 2] >>> 10); w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0; }
+      var a = h[0], bb = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+      for (j = 0; j < 64; j++) {
+        var S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25), ch = (e & f) ^ (~e & g), t1 = (hh + S1 + ch + K[j] + w[j]) | 0;
+        var S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22), mj = (a & bb) ^ (a & c) ^ (bb & c), t2 = (S0 + mj) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+      }
+      h[0] = (h[0] + a) | 0; h[1] = (h[1] + bb) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0; h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
+    }
+    return h.map(function (x) { return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
+  }
+  /* Canonical JSON: keys sorted, so the same content always hashes the same. */
+  function canon(v) {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+  }
+  var GENESIS = '0000000000000000000000000000000000000000000000000000000000000000';
+  function append(chain, rec) {
+    var prev = chain.length ? chain[chain.length - 1].hash : GENESIS;
+    var body = { seq: chain.length + 1, t: rec.t, type: rec.type, payload: rec.payload, timeSource: rec.timeSource || 'unspecified', prev: prev };
+    body.hash = sha256(canon(body));
+    chain.push(body); return body;
+  }
+  function verify(chain) {
+    var prev = GENESIS;
+    for (var i = 0; i < chain.length; i++) {
+      var r = chain[i], body = { seq: r.seq, t: r.t, type: r.type, payload: r.payload, timeSource: r.timeSource, prev: r.prev };
+      if (r.prev !== prev) return { ok: false, at: i + 1, why: 'record ' + (i + 1) + ' does not point at the record before it' };
+      if (r.seq !== i + 1) return { ok: false, at: i + 1, why: 'record ' + (i + 1) + ' has the wrong sequence number' };
+      if (sha256(canon(body)) !== r.hash) return { ok: false, at: i + 1, why: 'record ' + (i + 1) + ' was altered after it was written' };
+      prev = r.hash;
+    }
+    return { ok: true, head: prev, count: chain.length };
+  }
+  /* Build the record for a ladder run: one entry per level change. */
+  function fromLadder(result, meta) {
+    var chain = [];
+    append(chain, { t: result.ticks.length ? result.ticks[0].t : 0, type: 'RUN', payload: { config: result.config, meta: meta || {} }, timeSource: (meta && meta.timeSource) || 'unspecified' });
+    result.transitions.forEach(function (tr) {
+      append(chain, { t: tr.t, type: 'LEVEL', payload: { from: result.levels[tr.from], to: result.levels[tr.to], reason: tr.reason, range_km: tr.range_km, elementSetEpoch: tr.obsT }, timeSource: (meta && meta.timeSource) || 'unspecified' });
+    });
+    return chain;
+  }
+  return { sha256: sha256, canon: canon, append: append, verify: verify, fromLadder: fromLadder, GENESIS: GENESIS };
+});
+
+/* OrbitWitness engine — the alert ladder.
+   Input: a time-ordered list of relative-state observations of one object against the defended satellite.
+   Each observation is made when a NEW element set for the other object is published:
+     { t: ms UTC, range_km, along_km, da_km, plane_deg, src }   (any of the four numbers may be null)
+   Output: the level at every evaluation tick, and the list of level changes with reasons. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else (root.OW = root.OW || {}).ladder = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var LEVELS = ['CLEAR', 'WATCH', 'PARKED', 'APPROACH', 'CO-LOCATED', 'CLOSE'];
+  var H = 3600e3;
+
+  var DEFAULTS = {
+    watchEnterDeg: 0.16,      // plane angle to join the watchlist (0.16 deg keeps cross-track under ~20 km)
+    watchExitDeg: 0.32,       // plane angle to leave it (hysteresis)
+    parkedMaxDaKm: 1.0,       // same orbit: |semi-major-axis difference|
+    parkedMaxAlongKm: 1000,   // same orbit: holding within this along-track distance
+    approachMaxRangeKm: 1000, // closing counts only inside this range
+    approachMaxDaKm: 5.0,     // a large altitude offset is a fly-by, not an arrival
+    approachMinClosingKmDay: 50,
+    approachHorizonH: 72,     // projected arrival within this many hours
+    colocRadiusKm: 20,        // co-location radius
+    colocMinObs: 3,
+    colocMinSpanH: 24,        // persistence needed for CO-LOCATED
+    floorKm: 1.0,             // below this the pair cannot be told apart from public element sets
+    darkH: 24                 // no new element set for this long counts as silence (12 h gave 13 false escalations on real data)
+  };
+
+  function cfgWith(over) { var c = {}, k; for (k in DEFAULTS) c[k] = DEFAULTS[k]; for (k in (over || {})) c[k] = over[k]; return c; }
+  function num(x) { return typeof x === 'number' && isFinite(x); }
+  /* An observation may carry `te`, the epoch its orbit refers to, separate from `t`, the time it became available. */
+  function te(o) { return o.te != null ? o.te : o.t; }
+
+  /* Evaluate the ladder at time `now` given every observation with t <= now (already sorted). */
+  function assess(obs, now, cfg, watchState) {
+    var out = { level: 0, reasons: [], dark: false, closingKmDay: null, etaH: null, last: null, watch: false };
+    if (!obs.length) return out;
+    var last = obs[obs.length - 1], prev = obs.length > 1 ? obs[obs.length - 2] : null;
+    out.last = last;
+    out.watch = watchState;
+    if (!watchState) return out;
+    out.level = 1; out.reasons.push('WATCH: orbit plane within ' + cfg.watchExitDeg + ' deg of yours since joining at ' + cfg.watchEnterDeg + ' deg');
+
+    // PARKED: same orbit, holding station, on two consecutive element sets
+    function isParked(o) { return o && num(o.da_km) && num(o.along_km) && Math.abs(o.da_km) <= cfg.parkedMaxDaKm && Math.abs(o.along_km) <= cfg.parkedMaxAlongKm; }
+    if (isParked(last) && isParked(prev)) {
+      out.level = 2; out.reasons.push('PARKED: same orbit (altitude offset ' + last.da_km.toFixed(2) + ' km) holding ' + Math.round(Math.abs(last.along_km)) + ' km away on two consecutive element sets');
+    }
+
+    // closing rate and projected arrival from the last two observations
+    if (prev && num(last.range_km) && num(prev.range_km) && te(last) > te(prev)) {
+      out.closingKmDay = (prev.range_km - last.range_km) / ((te(last) - te(prev)) / (24 * H));
+      if (out.closingKmDay > 0) out.etaH = last.range_km / out.closingKmDay * 24;
+    }
+    var near = num(last.range_km) && last.range_km <= cfg.colocRadiusKm;
+    var arriving = num(last.range_km) && last.range_km <= cfg.approachMaxRangeKm &&
+      num(last.da_km) && Math.abs(last.da_km) <= cfg.approachMaxDaKm &&
+      out.closingKmDay !== null && out.closingKmDay >= cfg.approachMinClosingKmDay &&
+      out.etaH !== null && out.etaH <= cfg.approachHorizonH;
+    if (arriving) { out.level = 3; out.reasons.push('APPROACH: closing at ' + Math.round(out.closingKmDay) + ' km/day from ' + Math.round(last.range_km) + ' km, projected arrival in ' + out.etaH.toFixed(0) + ' h'); }
+    else if (near) { out.level = 3; out.reasons.push('APPROACH: inside the ' + cfg.colocRadiusKm + ' km radius, persistence not yet established'); }
+
+    // CO-LOCATED: an unbroken run of observations inside the radius, long enough
+    var i = obs.length - 1, first = null, count = 0;
+    while (i >= 0 && num(obs[i].range_km) && obs[i].range_km <= cfg.colocRadiusKm) { first = obs[i]; count++; i--; }
+    if (first && count >= cfg.colocMinObs && (te(last) - te(first)) >= cfg.colocMinSpanH * H) {
+      out.level = 4; out.reasons.push('CO-LOCATED: inside ' + cfg.colocRadiusKm + ' km on ' + count + ' consecutive element sets spanning ' + ((te(last) - te(first)) / H).toFixed(0) + ' h');
+    }
+
+    // CLOSE: under the resolution floor, or silence while near
+    if (num(last.range_km) && last.range_km <= cfg.floorKm) {
+      out.level = 5; out.reasons.push('CLOSE: separation ' + last.range_km.toFixed(2) + ' km is at or under the ' + cfg.floorKm + ' km floor of public element sets');
+    }
+    var silentH = (now - last.t) / H;
+    if (silentH > cfg.darkH && out.level >= 2) {
+      out.dark = true;
+      if (near) { out.level = 5; out.reasons.push('CLOSE: no new element set for ' + silentH.toFixed(0) + ' h while inside ' + cfg.colocRadiusKm + ' km. Silence escalates.'); }
+      else { out.level = Math.min(5, out.level + 1); out.reasons.push('DARK: no new element set for ' + silentH.toFixed(0) + ' h. Raised one level.'); }
+    }
+    return out;
+  }
+
+  /* Run the ladder over a period. opts: {start, end, stepMin}. */
+  function run(observations, overrides, opts) {
+    var cfg = cfgWith(overrides);
+    var obs = observations.slice().sort(function (a, b) { return a.t - b.t; });
+    opts = opts || {};
+    var start = opts.start != null ? opts.start : (obs.length ? obs[0].t : 0);
+    var end = opts.end != null ? opts.end : (obs.length ? obs[obs.length - 1].t : 0);
+    var step = (opts.stepMin || 60) * 60e3;
+    var ticks = [], transitions = [], seen = [], k = 0, watch = false, watchSince = null, level = 0;
+
+    function advance(now) {
+      while (k < obs.length && obs[k].t <= now) {
+        var o = obs[k++]; seen.push(o);
+        if (num(o.plane_deg)) {
+          if (!watch && o.plane_deg <= cfg.watchEnterDeg) { watch = true; watchSince = o.t; }
+          else if (watch && o.plane_deg > cfg.watchExitDeg) { watch = false; watchSince = null; }
+        }
+      }
+    }
+    // observations before `start` still count as history
+    advance(start - 1);
+    var pre = assess(seen, start - 1, cfg, watch); level = pre.level;
+    var firstReach = {};
+    for (var L = 1; L <= level; L++) firstReach[L] = { t: (L === 1 && watchSince) ? watchSince : start, beforeWindow: true };
+
+    for (var now = start; now <= end; now += step) {
+      advance(now);
+      var a = assess(seen, now, cfg, watch);
+      ticks.push({ t: now, level: a.level, dark: a.dark, range_km: a.last ? a.last.range_km : null, closingKmDay: a.closingKmDay, etaH: a.etaH, reasons: a.reasons, obsT: a.last ? a.last.t : null });
+      if (a.level !== level) {
+        transitions.push({ t: now, from: level, to: a.level, reason: a.reasons[a.reasons.length - 1] || 'Conditions cleared', range_km: a.last ? a.last.range_km : null, obsT: a.last ? a.last.t : null });
+        for (var u = level + 1; u <= a.level; u++) if (!firstReach[u]) firstReach[u] = { t: (u === 1 && watchSince) ? watchSince : now, beforeWindow: false };
+        level = a.level;
+      }
+    }
+    return { config: cfg, ticks: ticks, transitions: transitions, firstReach: firstReach, watchSince: watchSince, levels: LEVELS };
+  }
+
+  /* Hours of warning each level gave before a reference closest-approach time. */
+  function leadTimes(result, tcaMs) {
+    var out = {};
+    for (var L = 1; L <= 5; L++) {
+      var f = result.firstReach[L];
+      out[LEVELS[L]] = f ? { t: f.t, leadH: (tcaMs - f.t) / H, beforeWindow: !!f.beforeWindow } : null;
+    }
+    return out;
+  }
+  return { LEVELS: LEVELS, DEFAULTS: DEFAULTS, run: run, assess: assess, leadTimes: leadTimes, cfgWith: cfgWith };
+});
+
+/* OrbitWitness engine — what the operator does at each level. Every action uses commands and procedures an
+   operator already has; none needs new hardware on the satellite. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else (root.OW = root.OW || {}).playbook = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var STEPS = [
+    { level: 0, name: 'CLEAR', trigger: 'No object shares your orbit plane.', actions: [
+      { who: 'Service', what: 'Screen the catalogue for objects entering your plane.', cost: 'None' } ],
+      doesNot: 'Says nothing about threats that need no proximity, such as a ground-side intrusion.' },
+    { level: 1, name: 'WATCH', trigger: 'An object is within 0.16 deg of your orbit plane.', actions: [
+      { who: 'Service', what: 'Add the object to the watchlist and track its altitude offset and along-track distance on every new element set.', cost: 'None' },
+      { who: 'Operator', what: 'Record whether the object got there by a burn. A plane-match burn is the strongest early signal.', cost: 'None' } ],
+      doesNot: 'Does not mean hostile. Rideshare neighbours share planes too.' },
+    { level: 2, name: 'PARKED', trigger: 'A watched object holds the same orbit within 1,000 km on two consecutive element sets.', actions: [
+      { who: 'Operator', what: 'Request tighter tracking of both objects from EU SST and any commercial provider.', cost: 'Service fee' },
+      { who: 'Operator', what: 'Brief the duty team and confirm the two-site approval contacts.', cost: 'Minutes' },
+      { who: 'Service', what: 'Start the evidence record and send it to the non-operator authority.', cost: 'None' } ],
+      doesNot: 'Does not predict when, or whether, it will close.' },
+    { level: 3, name: 'APPROACH', trigger: 'A watched object is closing and projected to arrive within 72 h, or is already inside 20 km.', actions: [
+      { who: 'Operator', what: 'Require two-site approval for every command.', cost: 'Slower commanding' },
+      { who: 'Operator', what: 'Freeze software and configuration uploads.', cost: 'Delayed maintenance' },
+      { who: 'Operator', what: 'Allow no time-tagged script that runs beyond the next pass.', cost: 'Less automation' },
+      { who: 'Flight dynamics', what: 'Pre-compute an evasive burn and the fuel it costs. Do not fly it yet.', cost: 'Hours of analysis' } ],
+      doesNot: 'If the ground segment is already compromised, a procedural rule can be bypassed. Only independent onboard hardware closes that.' },
+    { level: 4, name: 'CO-LOCATED', trigger: 'Inside 20 km on three or more element sets spanning 24 h.', actions: [
+      { who: 'Operator', what: 'Notify the national authority and EU SST with the evidence record.', cost: 'None' },
+      { who: 'Operator', what: 'Schedule payload operations to avoid pointing sensitive apertures at the object.', cost: 'Lost imaging time' },
+      { who: 'Management', what: 'Decide whether to fly the pre-computed burn. A small satellite affords two to four in its life.', cost: 'Propellant' } ],
+      doesNot: 'Does not identify intent, and cannot say which object is which once they are closer than the tracking floor.' },
+    { level: 5, name: 'CLOSE', trigger: 'Separation at or under the tracking floor, or the catalogue goes silent while the object is near.', actions: [
+      { who: 'Operator', what: 'Put the payload in a safe state and protect optics and receivers.', cost: 'Mission outage' },
+      { who: 'Operator', what: 'Report the two objects as one unresolved pair. Do not label which is which.', cost: 'None' },
+      { who: 'Service', what: 'Prepare the coverage recovery plan in case the satellite is lost.', cost: 'None' } ],
+      doesNot: 'Does not stop the approach. Nothing on a small satellite can.' }
+  ];
+  return { STEPS: STEPS, forLevel: function (l) { return STEPS[l]; } };
+});
+
+/* OrbitWitness engine — coverage loss and recovery.
+   Model: circular orbits with J2 nodal drift over a rotating spherical Earth. A satellite can serve a target
+   when the target lies within `halfWidthKm` of its ground track. This is a planning model, not an imaging schedule. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./orbit.js'), require('./evidence.js'));
+  else (root.OW = root.OW || {}).recover = factory(root.OW.orbit, root.OW.evidence);
+})(typeof self !== 'undefined' ? self : this, function (orbit, evidence) {
+  'use strict';
+  var D2R = Math.PI / 180;
+
+  /* Start times (s) of every access to the target by any satellite in `sats`, over `days`. */
+  function accesses(sats, target, days, stepS) {
+    stepS = stepS || 10;
+    var lat = target.lat * D2R, lon = target.lon * D2R;
+    var tx = Math.cos(lat) * Math.cos(lon), ty = Math.cos(lat) * Math.sin(lon), tz = Math.sin(lat);
+    var pre = sats.map(function (s) {
+      return { id: s.id, n: orbit.meanMotion(s.a_km), od: orbit.nodalRate(s.a_km, s.inc_deg), ci: Math.cos(s.inc_deg * D2R), si: Math.sin(s.inc_deg * D2R),
+        u0: s.u0_deg * D2R, O0: s.raan_deg * D2R, cosMax: Math.cos(s.halfWidthKm / orbit.RE), inside: false };
+    });
+    var events = [], T = days * 86400;
+    for (var t = 0; t <= T; t += stepS) {
+      var th = orbit.OMEGA_E * t;
+      for (var k = 0; k < pre.length; k++) {
+        var p = pre[k], u = p.u0 + p.n * t, O = p.O0 + p.od * t - th;        // node in the Earth-fixed frame
+        var cu = Math.cos(u), su = Math.sin(u), cO = Math.cos(O), sO = Math.sin(O);
+        var x = cO * cu - sO * su * p.ci, y = sO * cu + cO * su * p.ci, z = su * p.si;
+        var inside = (x * tx + y * ty + z * tz) >= p.cosMax;
+        if (inside && !p.inside) events.push({ t: t, sat: p.id });
+        p.inside = inside;
+      }
+    }
+    events.sort(function (a, b) { return a.t - b.t; });
+    return events;
+  }
+  function gapStats(events, days) {
+    var T = days * 86400, times = [0].concat(events.map(function (e) { return e.t; })).concat([T]);
+    var max = 0, sum = 0, n = 0;
+    for (var i = 1; i < times.length; i++) { var g = times[i] - times[i - 1]; if (g > max) max = g; sum += g; n++; }
+    return { passes: events.length, passesPerDay: events.length / days, maxGapH: max / 3600, meanGapH: n ? sum / n / 3600 : null };
+  }
+  /* Even out the satellites left in one plane with the smallest largest move. Returns per-satellite shift in degrees. */
+  function rephase(planeSats) {
+    var m = planeSats.length; if (m < 2) return planeSats.map(function (s) { return { id: s.id, shiftDeg: 0, newU0: s.u0_deg }; });
+    var sorted = planeSats.slice().sort(function (a, b) { return a.u0_deg - b.u0_deg; });
+    var d = sorted.map(function (s, k) { return s.u0_deg - k * 360 / m; });
+    var c = (Math.max.apply(null, d) + Math.min.apply(null, d)) / 2;
+    return sorted.map(function (s, k) { var sh = c - d[k]; return { id: s.id, shiftDeg: sh, newU0: ((s.u0_deg + sh) % 360 + 360) % 360 }; });
+  }
+  /* Full plan. cfg: {fleet:[sats], bridge:[sats], target:{lat,lon,name}, lostId, days, phasingDaKm, stepS} */
+  function plan(cfg) {
+    var days = cfg.days || 14, step = cfg.stepS || 10;
+    var fleet = cfg.fleet, lost = fleet.filter(function (s) { return s.id === cfg.lostId; })[0];
+    var survivors = fleet.filter(function (s) { return s.id !== cfg.lostId; });
+    var mates = survivors.filter(function (s) { return lost && s.plane === lost.plane; });
+    var moves = rephase(mates), maxShift = 0;
+    var rephased = survivors.map(function (s) {
+      var mv = moves.filter(function (m) { return m.id === s.id; })[0];
+      if (!mv) return s;
+      if (Math.abs(mv.shiftDeg) > maxShift) maxShift = Math.abs(mv.shiftDeg);
+      var c = {}; for (var k in s) c[k] = s[k]; c.u0_deg = mv.newU0; return c;
+    });
+    var ph = lost && maxShift > 0 ? orbit.phasing(lost.a_km, maxShift, cfg.phasingDaKm || 20) : { days: 0, dvMs: 0, arcKm: 0 };
+    function S(sats) { var ev = accesses(sats, cfg.target, days, step); var g = gapStats(ev, days); g.events = ev; return g; }
+    var bridge = cfg.bridge || [];
+    var out = {
+      target: cfg.target, days: days, lostId: cfg.lostId,
+      baseline: S(fleet), degraded: S(survivors), bridged: S(survivors.concat(bridge)),
+      rephased: S(rephased), rephasedBridged: S(rephased.concat(bridge)),
+      moves: moves.map(function (m) { return { id: m.id, shiftDeg: m.shiftDeg }; }),
+      rephaseDays: ph.days, rephaseDvMsPerSat: ph.dvMs, phasingDaKm: cfg.phasingDaKm || 20
+    };
+    // an on-orbit spare in the lost satellite's plane can take the empty slot and restore the baseline
+    var spare = (cfg.spares || []).filter(function (x) { return lost && x.plane === lost.plane; })[0];
+    if (spare && lost) {
+      var ang = ((lost.u0_deg - spare.u0_deg) % 360 + 540) % 360 - 180;
+      var sp = orbit.phasing(lost.a_km, ang, out.phasingDaKm);
+      out.spare = { id: spare.id, angleDeg: ang, days: sp.days, dvMs: sp.dvMs };
+    } else out.spare = null;
+    var digest = { spares: cfg.spares || [], spare: out.spare ? [out.spare.id, +out.spare.days.toFixed(3)] : null, fleet: fleet, bridge: bridge, target: cfg.target, lostId: cfg.lostId, days: days, stepS: step, phasingDaKm: out.phasingDaKm,
+      result: ['baseline', 'degraded', 'bridged', 'rephased', 'rephasedBridged'].map(function (k) { return [k, out[k].passes, +out[k].maxGapH.toFixed(3)]; }), moves: out.moves.map(function (m) { return [m.id, +m.shiftDeg.toFixed(3)]; }) };
+    out.planHash = evidence.sha256(evidence.canon(digest));
+    return out;
+  }
+  /* Example fleet: six radar satellites in two sun-synchronous planes. Operator-neutral; replace with a real fleet. */
+  function exampleFleet(halfWidthKm) {
+    var f = [], hw = halfWidthKm || 350;
+    ['A', 'B'].forEach(function (pl, pi) { for (var k = 0; k < 3; k++) f.push({ id: pl + (k + 1), plane: pl, a_km: 6918, inc_deg: 97.5, raan_deg: pi * 60, u0_deg: k * 120 + pi * 40, halfWidthKm: hw }); });
+    return f;
+  }
+  /* One on-orbit spare, parked in plane A between two working slots. Plane B has none. */
+  function exampleSpares() { return [{ id: 'A-spare', plane: 'A', u0_deg: 60 }]; }
+  /* Sentinel-1 stand-in: two satellites at 693 km, 98.18 deg, half an orbit apart, 250 km swath. Nominal geometry, not the live acquisition plan. */
+  function sentinel1() {
+    return [0, 1].map(function (k) { return { id: 'S1-' + (k ? 'b' : 'a'), plane: 'S1', a_km: 7071, inc_deg: 98.18, raan_deg: 110, u0_deg: k * 180, halfWidthKm: 125 }; });
+  }
+  return { accesses: accesses, gapStats: gapStats, rephase: rephase, plan: plan, exampleFleet: exampleFleet, exampleSpares: exampleSpares, sentinel1: sentinel1 };
+});
+
+/* Reconstruction of the October 2026 Cosmos 2612 / ICEYE-X36 encounter.
+   THIS IS NOT TRACKING DATA. Every number below is a milestone quoted in the team's V1 dossier
+   (section 2.1, 2.2), joined by straight-line interpolation. It exists so the ladder can be exercised
+   until real element-set history for NORAD 68762 and 59103 is loaded. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else (root.OW = root.OW || {}).scenario = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  function U(mo, d, h, mi) { return Date.UTC(2026, mo - 1, d, h || 0, mi || 0); }
+  var A = 6920;   // km, ~542 km mean altitude (dossier: ~537 x 547 km)
+  var DAY = 86400e3, H = 3600e3;
+
+  // phasing drift: fly-bys at 54.9 km (5 Oct 12:28) and 53.9 km (12 Oct 00:30), one lap between them
+  var FLY1 = U(10, 5, 12, 28), FLY2 = U(10, 12, 0, 30), RAISE = U(9, 30, 5, 9);
+
+  // separation milestones after the second fly-by: [time, km]
+  var RANGE = [
+    [FLY2, 53.9], [U(10, 13), 454], [U(10, 14, 23, 59), 478], [U(10, 15, 1, 37), 478], [U(10, 15, 8), 428],
+    [U(10, 16, 11, 40), 35], [U(10, 16, 14, 15), 3.0], [U(10, 17, 7, 38), 2.0], [U(10, 17, 16, 15), 1.0],
+    [U(10, 17, 17, 18), 0.9], [U(10, 18, 6, 33), 0.7], [U(10, 18, 6, 50), 1.0], [U(10, 18, 7, 38), 5.1], [U(10, 18, 12, 26), 9.0],
+    [U(10, 19, 7, 32), 292], [U(10, 19, 15, 44), 408.9], [U(10, 20, 7, 27), 478], [U(10, 25), 480], [U(10, 27), 494]
+  ];
+  // semi-major-axis difference, chaser minus target: [time, km]
+  var DA = [
+    [U(5, 16), 0.14], [U(6, 1), 0.6], [RAISE - 1, 0.6], [RAISE, 46.54], [FLY2, 46.54], [U(10, 12, 22, 39), -0.2],
+    [U(10, 15, 1, 37), -0.2], [U(10, 15, 15, 56), -2.35], [U(10, 16, 4, 40), -2.35], [U(10, 16, 14, 14), 0.0],
+    [U(10, 18, 7, 38), 0.15], [U(10, 18, 12, 26), 0.15], [U(10, 18, 13, 30), 2.4], [U(10, 19, 20, 18), 2.4],
+    [U(10, 20, 7, 27), 0.02], [U(10, 27), 0.02]
+  ];
+  // angle between the two orbit planes: [time, deg]
+  var PLANE = [
+    [U(5, 16), 0.03], [U(9, 30), 0.24], [U(10, 7), 0.08], [U(10, 11), 0.05], [U(10, 12), 0.002], [U(10, 27), 0.002]
+  ];
+  function interp(tab, t) {
+    if (t <= tab[0][0]) return tab[0][1];
+    for (var i = 1; i < tab.length; i++) if (t <= tab[i][0]) {
+      var a = tab[i - 1], b = tab[i]; return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]);
+    }
+    return tab[tab.length - 1][1];
+  }
+  function rangeAt(t) {
+    if (t >= FLY2) return interp(RANGE, t);
+    // before the raise the chaser sits at the phase it had at the raise (its summer drift is ~85 km/day; direction not in the dossier)
+    var tt = Math.max(t, RAISE);
+    var theta = 2 * Math.PI * (tt - FLY1) / (FLY2 - FLY1);
+    var chord = 2 * A * Math.abs(Math.sin(theta / 2));
+    var miss = 54.9 + (53.9 - 54.9) * Math.min(1, Math.max(0, (tt - FLY1) / (FLY2 - FLY1)));
+    return Math.sqrt(chord * chord + miss * miss);
+  }
+  function stateAt(t) {
+    var r = rangeAt(t), da = interp(DA, t), pl = interp(PLANE, t);
+    return { t: t, range_km: r, along_km: r, da_km: da, plane_deg: pl };
+  }
+
+  var GAP_CHASER = [U(10, 17, 17, 18), U(10, 18, 7, 38)];   // no element set for Cosmos 2612: 14 h 20 min
+  var GAP_TARGET = [U(10, 17, 23, 40), U(10, 18, 7, 38)];   // no element set for ICEYE-X36: 7 h 58 min
+  var WINDOW = [U(9, 28), U(10, 27)];
+
+  /* Observations = moments a new element set for the chaser is published.
+     Sparse monthly points before the window (plane angle only), then every `cadenceH` hours, none inside the gap. */
+  function observations(cadenceH) {
+    cadenceH = cadenceH || 6;
+    var obs = [], t;
+    [U(5, 16), U(6, 15), U(7, 15), U(8, 15), U(9, 15)].forEach(function (tt) {
+      obs.push({ t: tt, range_km: null, along_km: null, da_km: interp(DA, tt), plane_deg: interp(PLANE, tt), src: 'reconstruction (plane angle interpolated between May and 30 Sep)' });
+    });
+    for (t = WINDOW[0]; t <= WINDOW[1]; t += cadenceH * H) {
+      if (t > GAP_CHASER[0] && t < GAP_CHASER[1]) continue;
+      var s = stateAt(t); s.src = 'reconstruction'; obs.push(s);
+    }
+    [GAP_CHASER[0], GAP_CHASER[1]].forEach(function (tt) { var s = stateAt(tt); s.src = 'reconstruction (dossier epoch)'; obs.push(s); });
+    obs.sort(function (a, b) { return a.t - b.t; });
+    return obs;
+  }
+  function curve(stepMin) {
+    var pts = [], step = (stepMin || 30) * 60e3;
+    for (var t = WINDOW[0]; t <= WINDOW[1]; t += step) pts.push({ t: t, range_km: rangeAt(t), da_km: interp(DA, t), plane_deg: interp(PLANE, t) });
+    return pts;
+  }
+  return {
+    name: 'Cosmos 2612 (NORAD 68762) approaching ICEYE-X36 (NORAD 59103), October 2026',
+    provenance: 'Reconstructed from milestones in the V1 dossier, sections 2.1 and 2.2. Not tracking data.',
+    a_km: A, window: WINDOW, gapChaser: GAP_CHASER, gapTarget: GAP_TARGET,
+    closestApproach: [
+      { id: 'gp', label: 'Public element sets, interpolated', t: Date.UTC(2026, 9, 18, 6, 33, 14), note: 'under 0.79 km' },
+      { id: 'audit', label: 'Catalogue audits, inside the gap', t: U(10, 18, 1, 20), note: 'about 0.65 km' },
+      { id: 'radar', label: 'Commercial radar solution', t: U(10, 17, 14, 18), note: 'about 60 m, plus or minus 950 m' }
+    ],
+    events: [
+      { t: U(5, 15, 17, 11), text: 'Plane-match burn, 117.4 m/s: inclination raised 0.886 deg to match the target' },
+      { t: RAISE, text: 'Raises 46.5 km to drift around the orbit' },
+      { t: FLY1, text: 'First fly-by at 54.9 km' },
+      { t: FLY2, text: 'Second fly-by at 53.9 km, then descends' },
+      { t: U(10, 13), text: 'Parks 454 km behind in the same orbit' },
+      { t: U(10, 15, 1, 37), text: 'Drops 2.3 km and starts closing at about 340 km/day' },
+      { t: U(10, 16, 14, 15), text: 'Arrests about 3 km behind' },
+      { t: GAP_CHASER[0], text: 'Catalogue goes dark for 14 h 20 min' },
+      { t: GAP_CHASER[1], text: 'Element sets resume at 5.1 km' },
+      { t: U(10, 18, 12, 26), text: 'Raises 2.4 km and retreats' },
+      { t: U(10, 20, 7, 27), text: 'Parks again about 478 km away' }
+    ],
+    observations: observations, curve: curve, stateAt: stateAt, U: U
+  };
+});
+
+/* Derived from Space-Track element-set history for NORAD 68762 and 59103, 1 May to 31 Oct 2026.
+   Separations and forecasts computed with SGP4. The element sets themselves are not included. */
+(function (root) { var d = {"obs":[[1777620069288.8572,5939.2,-6131.9,-1.042,1.8392],[1777677444693.2002,5858.5,-6042.7,-1.037,1.7747],[1777734819939.4673,5778.4,-5954.7,-1.024,1.7109],[1777763507502.5127,5738.6,-5910.9,-1.02,1.6792],[1777792195034.498,5698.8,-5867.3,-1.021,1.6479],[1777820882554.373,5659.5,-5824.3,-1.009,1.6167],[1777849570037.958,5620,-5781.1,-1.006,1.5859],[1777906944948.9624,5541.6,-5695.6,-1.006,1.5249],[1777918419915.247,5525.9,-5678.5,-1.008,1.5128],[1777964319694.9304,5463.9,-5611.1,-0.982,1.465],[1778015956957.3538,5394.7,-5536,-0.977,1.4124],[1778050381749.9922,5349,-5486.5,-0.981,1.3779],[1778079069054.7004,5311,-5445.4,-0.972,1.3497],[1778084806512.3752,5303.5,-5437.2,-0.973,1.344],[1778107756332.6538,5272.9,-5404.2,-0.961,1.3218],[1778136443603.7273,5235.2,-5363.5,-0.957,1.2943],[1778170868301.2947,5190.2,-5315.1,-0.959,1.2621],[1778193818070.6382,5160.1,-5282.6,-0.949,1.241],[1778222505274.281,5122.7,-5242.5,-0.945,1.2156],[1778262667314.6174,5070.8,-5186.7,-0.95,1.1802],[1778279879589.1106,5048.4,-5162.7,-0.936,1.1654],[1778308566704.6428,5011.3,-5122.9,-0.936,1.141],[1778354466056.648,4952.1,-5059.7,-0.935,1.1039],[1778365940882.9614,4937.4,-5044,-0.929,1.0948],[1778394627944.9434,4900.8,-5004.9,-0.928,1.0729],[1778434789750.278,4849.4,-4950.1,-0.931,1.0437],[1778469214133.3833,4805.6,-4903.5,-0.924,1.0202],[1778509375866.1375,4754.7,-4849.3,-0.918,0.9944],[1778526588016.23,4732.8,-4826,-0.916,0.9839],[1778538062776.883,4718.2,-4810.6,-0.916,0.9771],[1778566749684.2087,4681.8,-4771.9,-0.915,0.9612],[1778595436550.0137,4645.4,-4733.3,-0.917,0.9462],[1778606911284.7566,4630.8,-4717.9,-0.918,0.9405],[1778624123386.4487,4608.9,-4694.7,-0.911,0.9327],[1778652810231.5337,4572.9,-4656.6,-0.91,0.9202],[1778692971720.676,4521.8,-4602.6,-0.913,0.9051],[1778710183773.1228,4500,-4579.5,-0.907,0.8996],[1778744607885.781,4456.4,-4533.6,-0.907,0.8898],[1778773294627.185,4420.4,-4495.6,-0.91,0.8832],[1778796243978.3455,4391.4,-4465.1,-0.912,0.879],[1778830668027.918,4347.5,-4418.9,-0.902,0.875],[1778865092011.0256,4304,-4373.1,-0.905,0.8728],[1778905253271.1611,4253.3,-4319.9,-0.87,0.5837],[1778951152153.1626,4199.4,-4263.3,-0.74,0.0449],[1778968364277.3047,4179.3,-4242.2,-0.742,0.0441],[1779031475364.6792,4106.7,-4166.2,-0.737,0.0425],[1779037212726.438,4100,-4159.3,-0.738,0.0425],[1779054424797.0298,4080.1,-4138.5,-0.739,0.042],[1779123273112.227,4001.3,-4056.1,-0.736,0.0402],[1779146222509.1323,3975.2,-4028.9,-0.731,0.0395],[1779174909271.2969,3942.6,-3995,-0.729,0.0388],[1779209333307.9546,3903,-3953.8,-0.731,0.0379],[1779232282670.2998,3877.3,-3927,-0.725,0.0373],[1779260969380.6038,3844.8,-3893.2,-0.722,0.0366],[1779289656039.9324,3812.2,-3859.3,-0.721,0.0359],[1779295393372.321,3805.7,-3852.5,-0.721,0.0359],[1779318342709.641,3779.8,-3825.7,-0.72,0.0353],[1779347029356.0146,3747.4,-3792,-0.723,0.0346],[1779375715974.708,3715.2,-3758.6,-0.715,0.0339],[1779381453300.1765,3708.7,-3752,-0.716,0.0337],[1779404402577.0261,3682.9,-3725.2,-0.713,0.0333],[1779433089167.2344,3650.8,-3691.9,-0.717,0.0326],[1779461775717.6921,3618.7,-3658.7,-0.709,0.032],[1779467513030.2056,3612.3,-3652.1,-0.709,0.0319],[1779519148796.1575,3554.9,-3592.7,-0.704,0.0306],[1779553572624.5686,3517,-3553.6,-0.705,0.0298],[1779639631983.93,3421.7,-3455.3,-0.708,0.028],[1779662581138.0684,3396.7,-3429.5,-0.69,0.027],[1779719953895.9966,3334.5,-3365.5,-0.686,0.0255],[1779731428431.183,3322.1,-3352.8,-0.689,0.0252],[1779777326507.0334,3272.8,-3302,-0.675,0.0243],[1779806012771.5142,3242.2,-3270.7,-0.672,0.0236],[1779811750016.6372,3236.2,-3264.4,-0.673,0.0235],[1779834698977.2544,3211.9,-3239.5,-0.666,0.0231],[1779863385122.484,3181.8,-3208.6,-0.66,0.0224],[1779892071262.5637,3152.1,-3178.1,-0.66,0.022],[1779897808462.7463,3146,-3171.9,-0.663,0.0218],[1779920757304.9978,3121.9,-3147.2,-0.654,0.0213],[1779955180512.2092,3086.3,-3110.7,-0.651,0.0206],[1779989603645.0698,3050.9,-3074.5,-0.656,0.0201],[1780064186835.4573,2974.4,-2996.2,-0.641,0.0187],[1780075661139.062,2962.7,-2984.2,-0.644,0.0186],[1780092872556.4688,2945.3,-2966.5,-0.636,0.0183],[1780150243892.236,2887.7,-2907.6,-0.626,0.0176],[1780161718133.6804,2876.2,-2895.9,-0.629,0.0175],[1780178929477.6216,2859.1,-2878.4,-0.624,0.0173],[1780247774659.1,2791.6,-2809.5,-0.618,0.0166],[1780299408401.5667,2740.9,-2757.9,-0.605,0.016],[1780316619613.342,2724.2,-2740.9,-0.607,0.0161],[1780333830819.0823,2707.6,-2724,-0.601,0.0159],[1780351041998.0273,2690.9,-2707,-0.604,0.0157],[1780385464334.312,2658.2,-2673.7,-0.596,0.0154],[1780408412526.7983,2636.4,-2651.5,-0.59,0.0153],[1780419886616.1614,2625.5,-2640.4,-0.589,0.0153],[1780437097727.716,2609.2,-2623.8,-0.591,0.0153],[1780471519916.2646,2576.8,-2590.9,-0.582,0.0153],[1780500205041.9868,2550,-2563.6,-0.581,0.0153],[1780505942059.873,2544.6,-2558.1,-0.579,0.0153],[1780523153111.802,2528.5,-2541.9,-0.581,0.0153],[1780557575191.48,2496.8,-2509.7,-0.576,0.0154],[1780609208202.991,2449.3,-2461.4,-0.571,0.0157],[1780643630173.8381,2418,-2429.6,-0.567,0.016],[1780678052072.9094,2386.7,-2397.9,-0.559,0.0162],[1780700999947.4734,2366.1,-2377,-0.558,0.0164],[1780723947822.0374,2345.5,-2356.2,-0.552,0.0166],[1780758369632.1533,2314.9,-2325.1,-0.549,0.017],[1780769843552.175,2304.6,-2314.7,-0.548,0.0172],[1780787054440.7979,2289.5,-2299.4,-0.544,0.0174],[1780792791398.2139,2284.4,-2294.2,-0.545,0.0174],[1780855897888.2283,2229,-2238.1,-0.539,0.0184],[1780901793438.6045,2189.2,-2197.9,-0.536,0.0191],[1780924741173.1973,2169.4,-2177.8,-0.529,0.0196],[1780941951965.0996,2154.6,-2162.9,-0.529,0.0198],[1780987847413.525,2115.3,-2123.1,-0.524,0.0206],[1781010795114.4426,2095.8,-2103.4,-0.527,0.0211],[1781022268960.999,2086.1,-2093.6,-0.52,0.0213],[1781033742786.8352,2076.3,-2083.7,-0.522,0.0215],[1781073901203.534,2042.7,-2049.7,-0.517,0.0223],[1781102585771.9868,2018.9,-2025.6,-0.51,0.0227],[1781108322676.6973,2014.1,-2020.8,-0.511,0.0229],[1781159954792.2566,1971.6,-1977.9,-0.505,0.0239],[1781188639245.8037,1948.2,-1954.3,-0.499,0.0245],[1781194376134.099,1943.5,-1949.6,-0.498,0.0245],[1781217323674.2854,1925,-1930.9,-0.495,0.025],[1781246008063.0168,1901.9,-1907.6,-0.491,0.0256],[1781286166139.3433,1869.9,-1875.3,-0.485,0.0264],[1781332060998.5144,1833.7,-1838.8,-0.48,0.0274],[1781360745221.3645,1811.2,-1816.2,-0.485,0.0281],[1781372218898.5796,1802.4,-1807.2,-0.476,0.0282],[1781389429407.0796,1789.1,-1793.8,-0.471,0.0286],[1781418113553.8892,1767,-1771.6,-0.468,0.0293],[1781446797673.9033,1745,-1749.4,-0.466,0.0299],[1781458271307.063,1736.2,-1740.6,-0.468,0.0301],[1781475481744.7126,1723.2,-1727.4,-0.462,0.0305],[1781509902603.5562,1697.1,-1701.1,-0.462,0.0313],[1781532849805.06,1679.8,-1683.7,-0.458,0.0318],[1781544323395.8542,1671.1,-1674.9,-0.46,0.0321],[1781561533785.1033,1658.1,-1661.9,-0.456,0.0324],[1781595954520.4312,1632.2,-1635.8,-0.454,0.0332],[1781624638443.464,1610.9,-1614.4,-0.452,0.0338],[1781630375221.1584,1606.6,-1610,-0.453,0.034],[1781704953307.0073,1551.8,-1554.9,-0.441,0.0357],[1781716426832.1409,1543.3,-1546.4,-0.44,0.036],[1781733637114.2893,1530.7,-1533.7,-0.44,0.0363],[1781768057692.3057,1505.7,-1508.5,-0.437,0.0371],[1781796741445.9973,1484.7,-1487.4,-0.435,0.0378],[1781825425192.809,1463.9,-1466.5,-0.434,0.0384],[1781854108892.9102,1443.2,-1445.7,-0.433,0.0392],[1781882792599.9717,1422.7,-1425,-0.43,0.0398],[1781888529333.6108,1418.5,-1420.9,-0.43,0.04],[1781905739532.7583,1406.3,-1408.6,-0.427,0.0405],[1781940159925.9033,1381.9,-1384.1,-0.424,0.0412],[1781951633375.9219,1373.8,-1375.9,-0.424,0.0416],[1782146681724.085,1239,-1240.6,-0.407,0.0464],[1782158155129.163,1231.2,-1232.7,-0.408,0.0466],[1782232732223.1443,1181,-1182.3,-0.417,0.0485],[1782255678964.9844,1165.9,-1167.2,-0.398,0.0493],[1782284362405.0588,1146.9,-1148.1,-0.399,0.0502],[1782324519157.715,1120.4,-1121.5,-0.405,0.0512],[1782370412528.26,1090.7,-1091.7,-0.384,0.0525],[1782393359188.91,1076.2,-1077.1,-0.38,0.053],[1782404832517.062,1069,-1069.9,-0.381,0.0533],[1782456462460.515,1037,-1037.8,-0.389,0.0546],[1782485145729.5178,1069.5,-1070.3,0.042,0.052],[1782490882375.8916,1069.8,-1070.6,0.041,0.0521],[1782513828951.8506,1071.2,-1072,0.035,0.0526],[1782542512143.9277,1086.9,-1087.8,0.176,0.0564],[1782582668569.167,1098.4,-1099.3,0.172,0.0573],[1782599878444.317,1103.4,-1104.4,0.187,0.0578],[1782628561550.0137,1111.9,-1112.9,0.192,0.0585],[1782657244615.1152,1120.6,-1121.6,0.196,0.0591],[1782668717831.8218,1124.2,-1125.2,0.194,0.0594],[1782685927649.9614,1129.4,-1130.5,0.201,0.0599],[1782760503383.1372,1153.8,-1155,0.186,0.0617],[1782829342301.4834,1175.4,-1176.6,0.213,0.0631],[1782835078866.6262,1177.4,-1178.5,0.212,0.0633],[1782858025099.598,1184.9,-1186.1,0.212,0.0638],[1782892444404.9597,1196.9,-1198.2,0.22,0.0646],[1782915390615.441,1205,-1206.2,0.227,0.0652],[1782926863695.6365,1209.1,-1210.3,0.225,0.0655],[1782944073308.1445,1215.2,-1216.5,0.232,0.0658],[1782972755995.6982,1225.7,-1227,0.234,0.0664],[1783007175156.7842,1238.3,-1239.7,0.238,0.0672],[1783012911676.1416,1240.5,-1241.8,0.24,0.0673],[1783093222829.6667,1272.4,-1273.9,0.232,0.0693],[1783150587744.1853,1294.2,-1295.7,0.261,0.0705],[1783179270099.0916,1305.7,-1307.3,0.252,0.0712],[1783207952439.2725,1318,-1319.7,0.272,0.0718],[1783236634767.343,1330.4,-1332,0.283,0.0725],[1783265317061.7788,1343.4,-1345.1,0.279,0.0732],[1783322681553.8093,1368.6,-1370.4,0.289,0.0744],[1783351363767.8594,1381.8,-1383.6,0.29,0.0751],[1783408728109.5386,1407.9,-1409.8,0.292,0.0764],[1783437410256.198,1421.1,-1423.1,0.294,0.077],[1783443146683.0999,1423.8,-1425.8,0.296,0.0771],[1783517720317.635,1459.6,-1461.7,0.304,0.0787],[1783529193156.7534,1465,-1467.2,0.303,0.079],[1783552138834.1858,1476.1,-1478.3,0.307,0.0797],[1783580820901.3447,1489.8,-1492.1,0.308,0.0805],[1783615239396.2905,1506.5,-1508.9,0.305,0.0813],[1783666867078.641,1531.7,-1534.2,0.313,0.0825],[1783689812718.0532,1543.1,-1545.7,0.312,0.0831],[1783707021936.558,1551.5,-1554.1,0.316,0.0836],[1783793068019.709,1594.9,-1597.7,0.322,0.0857],[1783793068020.5942,1594.9,-1597.7,0.322,0.0857],[1783810277224.414,1603.8,-1606.6,0.32,0.0862],[1783838959227.6423,1618.6,-1621.5,0.324,0.0869],[1783867641196.3105,1633.3,-1636.3,0.329,0.0876],[1783879113982.764,1639.3,-1642.4,0.329,0.0879],[1783925005125.8818,1663.6,-1666.7,0.333,0.0891],[1783953687063.4497,1678.8,-1682,0.337,0.0898],[1783965159831.7578,1684.9,-1688.2,0.338,0.0901],[1784039732778.5476,1725.4,-1728.9,0.345,0.0918],[1784068414645.2651,1741.2,-1744.8,0.348,0.0925],[1784131514679.4707,1776.4,-1780.3,0.354,0.0939],[1784137251041.557,1779.6,-1783.5,0.355,0.0941],[1784154460138.2761,1789.4,-1793.3,0.356,0.0945],[1784183141944.5232,1805.7,-1809.7,0.357,0.0951],[1784211823694.6047,1822,-1826.2,0.361,0.0958],[1784229032748.1135,1831.9,-1836.1,0.361,0.0962],[1784274923530.9436,1858.3,-1862.8,0.362,0.0972],[1784303605236.0847,1875,-1879.5,0.367,0.0978],[1784309341574.031,1878.3,-1882.9,0.367,0.0979],[1784326550580.8696,1888.4,-1893.1,0.369,0.0983],[1784360968592.8167,1908.6,-1913.4,0.369,0.099],[1784389650238.3723,1925.3,-1930.2,0.371,0.0996],[1784401122891.7346,1932,-1937,0.37,0.0999],[1784412595539.0618,1938.7,-1943.7,0.371,0.1002],[1784447013491.4233,1959.2,-1964.4,0.374,0.1009],[1784475695073.8936,1976,-1981.3,0.373,0.1017],[1784533058227.5688,2010.4,-2016.1,0.378,0.103],[1784556003442.7627,2024.2,-2029.9,0.383,0.1033],[1784567476054.6445,2031.1,-2036.9,0.382,0.1035],[1784584684959.5322,2041.5,-2047.5,0.386,0.104],[1784619102761.583,2062.5,-2068.6,0.386,0.1048],[1784647784174.6719,2080.1,-2086.3,0.392,0.1055],[1784653520463.3728,2083.6,-2089.9,0.392,0.1056],[1784705147049.33,2116.2,-2122.8,0.398,0.1068],[1784722355892.8623,2127.1,-2133.9,0.396,0.1072],[1784728092159.918,2130.6,-2137.3,0.403,0.1074],[1784756773538.4866,2148.9,-2155.9,0.407,0.108],[1784791191214.3662,2171.5,-2178.7,0.41,0.1089],[1784814136264.524,2186.5,-2193.8,0.41,0.1094],[1784848553903.228,2209.8,-2217.4,0.417,0.1105],[1784877235127.9856,2229.2,-2237,0.423,0.111],[1784905916384.7283,2248.6,-2256.6,0.426,0.1118],[1784917388871.3643,2256.4,-2264.5,0.424,0.112],[1784991959989.9202,2308,-2316.7,0.437,0.1139],[1784997696225.0308,2312,-2320.8,0.437,0.1141],[1785020641150.7473,2328.2,-2337.2,0.442,0.1146],[1785049322290.8542,2348.5,-2357.8,0.444,0.1152],[1785078003406.7407,2369,-2378.4,0.45,0.1159],[1785083739628.896,2373.1,-2382.7,0.449,0.116],[1785135365594.4988,2410.6,-2420.6,0.458,0.1173],[1785164046656.835,2431.6,-2441.9,0.462,0.118],[1785175519070.0054,2440.1,-2450.5,0.462,0.1183],[1785192727681.1511,2452.9,-2463.6,0.459,0.1186],[1785261562064.3376,2505.1,-2516.4,0.476,0.1204],[1785278770625.393,2518.3,-2529.9,0.474,0.1208],[1785307451542.568,2540.6,-2552.6,0.484,0.1215],[1785347604783.073,2572.4,-2584.8,0.476,0.1224],[1785364813288.8079,2585.9,-2598.5,0.495,0.1228],[1785393494109.2224,2608.8,-2621.9,0.5,0.1235],[1785427911038.5762,2636.6,-2650,0.491,0.1243],[1785513953137.8418,2707.1,-2721.8,0.515,0.1261],[1785519689264.9263,2711.8,-2726.6,0.513,0.1262],[1785536897634.9949,2726.1,-2741.2,0.52,0.1266],[1785571314370.8677,2755,-2770.5,0.523,0.1274],[1785599994932.06,2779,-2795,0.524,0.128],[1785605731039.3096,2783.8,-2799.9,0.523,0.1281],[1785622939351.4827,2798.4,-2814.7,0.529,0.1285],[1785657355955.9941,2827.5,-2844.5,0.531,0.1293],[1785680300346.932,2847.1,-2864.5,0.527,0.1299],[1785697508616.7798,2861.7,-2879.4,0.534,0.1302],[1785708980761.233,2871.4,-2889.2,0.531,0.1305],[1785766341553.6255,2921.2,-2940.1,0.545,0.1318],[1785783549771.653,2936.3,-2955.5,0.542,0.1322],[1785800757979.3005,2951.3,-2970.8,0.547,0.1325],[1785863854626.6406,3006.8,-3027.6,0.536,0.134],[1785915479102.692,3053.1,-3074.9,0.556,0.1352],[1785944159367.5674,3079.1,-3101.6,0.566,0.1355],[1785949895409.1162,3084.2,-3106.9,0.565,0.1357],[1786001519795.327,3130.8,-3154.5,0.568,0.137],[1786030199982.4316,3156.7,-3181.1,0.566,0.1377],[1786035936017.9453,3161.8,-3186.4,0.565,0.1378],[1786058880155.696,3182.8,-3207.9,0.571,0.1384],[1786087560329.8455,3208.9,-3234.7,0.572,0.139],[1786127712531.8528,3245.4,-3272.2,0.573,0.1401],[1786144920621.1343,3261.2,-3288.3,0.574,0.1404],[1786173600787.4788,3287.4,-3315.3,0.574,0.1412],[1786202280906.348,3313.6,-3342.3,0.575,0.1419],[1786230960992.3467,3339.9,-3369.3,0.576,0.1425],[1786259641077.5005,3366.2,-3396.4,0.579,0.1433],[1786299793236.2974,3403.6,-3434.9,0.579,0.1443],[1786380097503.7605,3478.3,-3511.9,0.582,0.1462],[1786397305542.9116,3494.2,-3528.3,0.586,0.1466],[1786431721654.0842,3526.5,-3561.7,0.587,0.1475],[1786466137739.347,3559,-3595.3,0.588,0.1479],[1786489081768.2266,3580.5,-3617.5,0.593,0.1485],[1786540705870.1902,3629.4,-3668.1,0.596,0.1496],[1786552177887.6677,3640.4,-3679.5,0.595,0.1499],[1786638217933.9976,3723,-3765.2,0.597,0.1519],[1786661161927.4722,3745,-3787.9,0.605,0.1524],[1786689841889.955,3772.7,-3816.7,0.607,0.153],[1786718521839.4429,3800.5,-3845.6,0.609,0.1537],[1786724257825.7114,3806.1,-3851.4,0.608,0.1538],[1786747201769.9407,3828.5,-3874.7,0.61,0.1543],[1786775881713.3933,3856.3,-3903.6,0.613,0.1549],[1786804561598.991,3884.4,-3932.9,0.613,0.1556],[1786816033549.9226,3895.7,-3944.6,0.612,0.1558],[1786833241459.483,3912.7,-3962.3,0.616,0.1562],[1786861921335.5452,3940.2,-3991,0.618,0.1571],[1786890601146.832,3968.5,-4020.5,0.615,0.1577],[1786902073069.2388,3979.9,-4032.4,0.622,0.1579],[1786919280962.3838,3997,-4050.2,0.624,0.1583],[1786953696697.7388,4031.3,-4086.1,0.625,0.159],[1786976640483.8518,4054.1,-4109.9,0.629,0.1595],[1787005320194.8777,4082.8,-4139.9,0.632,0.16],[1787039735798.8716,4117.2,-4175.9,0.634,0.1608],[1787062679512.4038,4140.2,-4200.1,0.637,0.1614],[1787079887283.7632,4157.6,-4218.3,0.634,0.1617],[1787091359150.0044,4169.2,-4230.4,0.638,0.1618],[1787125774621.8323,4204,-4266.9,0.64,0.1626],[1787148718265.3591,4227.3,-4291.4,0.646,0.1631],[1787160190080.665,4239,-4303.7,0.645,0.1634],[1787177397811.389,4256.8,-4322.4,0.642,0.1638],[1787211813217.5164,4291.7,-4359.1,0.646,0.1643],[1787234756836.903,4315.7,-4384.3,0.641,0.165],[1787246228570.9783,4327.1,-4396.3,0.654,0.1651],[1787263436271.447,4345.2,-4415.4,0.655,0.1657],[1787292115680.0806,4374.9,-4446.7,0.657,0.1664],[1787326530941.087,4410.7,-4484.4,0.661,0.1672],[1787338002683.8125,4422.6,-4497,0.659,0.1674],[1787355210290.9802,4440.6,-4515.9,0.661,0.1678],[1787383889620.1133,4470.5,-4547.5,0.663,0.1685],[1787406833065.8137,4494.5,-4572.9,0.66,0.1689],[1787424040640.1516,4512.6,-4592.1,0.666,0.1694],[1787441248202.4192,4530.7,-4611.2,0.668,0.1698],[1787469927461.587,4560.9,-4643.2,0.67,0.1705],[1787498606693.0742,4591.3,-4675.4,0.674,0.1712],[1787510078381.364,4603.4,-4688.3,0.673,0.1714],[1787527285905.6116,4621.7,-4707.6,0.676,0.1717],[1787555965097.3887,4652.1,-4739.9,0.678,0.1725],[1787584644271.8655,4682.7,-4772.4,0.682,0.1732],[1787596115934.2454,4694.9,-4785.4,0.683,0.1734],[1787607587593.165,4707.1,-4798.4,0.681,0.1736],[1787642002550.0088,4744.1,-4837.8,0.686,0.1744],[1787670681671.8206,4775.1,-4870.8,0.688,0.1751],[1787676417493.938,4781.1,-4877.2,0.692,0.1753],[1787699360762.492,4805.9,-4903.6,0.692,0.1758],[1787728039864.4282,4837.1,-4936.9,0.698,0.1764],[1787756718921.4246,4868.3,-4970.3,0.7,0.177],[1787768190544.899,4880.9,-4983.7,0.702,0.1772],[1787785397953.3552,4899.7,-5003.9,0.702,0.1776],[1787814076974.906,4931.1,-5037.4,0.709,0.1782],[1787842755993.0369,4962.7,-5071.3,0.713,0.1789],[1787848491789.2039,4969.1,-5078.2,0.712,0.179],[1787871434973.1072,4994.4,-5105.3,0.716,0.1795],[1787900113945.453,5026.4,-5139.7,0.713,0.1804],[1787928792878.893,5058.2,-5173.9,0.718,0.1809],[1787946000219.074,5077.5,-5194.6,0.721,0.1813],[1787951735966.8806,5083.7,-5201.3,0.72,0.1816],[1787986150671.4626,5123.1,-5243.7,0.732,0.1817],[1788014829537.5125,5155.6,-5278.7,0.734,0.1824],[1788020565304.309,5162.2,-5285.8,0.733,0.1825],[1788043508353.4316,5187.9,-5313.6,0.737,0.1831],[1788072187120.9905,5220.7,-5349,0.739,0.1836],[1788100865866.944,5253.6,-5384.6,0.743,0.1842],[1788106601612.176,5260.2,-5391.7,0.742,0.1844],[1788129544569.6875,5286.6,-5420.3,0.746,0.1849],[1788158223237.0256,5319.6,-5456.1,0.749,0.1854],[1788186901864.6135,5352.8,-5492.1,0.752,0.186],[1788192637585.625,5359.4,-5499.3,0.751,0.1861],[1788215580455.9111,5386,-5528.2,0.754,0.1865],[1788244259020.4136,5419,-5564.1,0.754,0.187],[1788272937547.7805,5452.2,-5600.2,0.758,0.1877],[1788278673252.377,5458.9,-5607.4,0.757,0.1877],[1788301616039.7024,5485.3,-5636.3,0.757,0.1883],[1788330294514.364,5518.4,-5672.4,0.757,0.1889],[1788358972990.7556,5551.9,-5708.9,0.764,0.1896],[1788364708679.822,5558.5,-5716.2,0.763,0.1896],[1788387651419.632,5585.1,-5745.3,0.764,0.1901],[1788416329815.6382,5618.3,-5781.6,0.764,0.1907],[1788450743861.8452,5658.2,-5825.4,0.768,0.1914],[1788450743862.7302,5658.2,-5825.4,0.768,0.1914],[1788473686523.0396,5684.7,-5854.5,0.768,0.192],[1788508100513.9663,5724.5,-5898.3,0.769,0.1927],[1788536778832.242,5757.9,-5935,0.77,0.1933],[1788542514487.5928,5764.5,-5942.2,0.771,0.1934],[1788559721447.6108,5784.3,-5964.1,0.769,0.1938],[1788594135357.307,5824.1,-6008,0.771,0.1946],[1788622813578.8218,5857.3,-6044.6,0.773,0.1952],[1788628549222.0625,5863.9,-6051.9,0.774,0.1953],[1788651491803.7563,5890.4,-6081.3,0.775,0.1958],[1788680170022.6963,5923.7,-6118.1,0.774,0.1965],[1788708848196.6555,5956.9,-6154.9,0.777,0.1971],[1788714583828.7114,5963.5,-6162.3,0.777,0.1973],[1788737526348.2048,5990,-6191.7,0.778,0.1978],[1788766204521.3193,6023.2,-6228.7,0.777,0.1984],[1788783411398.4167,6043.2,-6250.8,0.775,0.1988],[1788794882619.278,6056.4,-6265.5,0.782,0.199],[1788823560708.587,6089.6,-6302.6,0.779,0.1997],[1788852238779.7505,6123,-6339.9,0.784,0.2003],[1788875181249.9985,6149.8,-6369.8,0.79,0.2008],[1788898123683.071,6176.6,-6399.7,0.792,0.2014],[1788903859290.9067,6183.3,-6407.3,0.791,0.2015],[1788938272982.861,6223.7,-6452.5,0.792,0.2022],[1788966951018.6196,6257.3,-6490.2,0.797,0.2029],[1788995629006.8625,6290.9,-6528,0.798,0.2035],[1789024307015.826,6324.7,-6566,0.801,0.204],[1789052984995.3787,6358.5,-6604.1,0.803,0.2046],[1789058720586.799,6365.3,-6611.7,0.804,0.2047],[1789081662956.8264,6392.5,-6642.4,0.802,0.2053],[1789110340900.9739,6426.3,-6680.7,0.807,0.2058],[1789139018797.6465,6460.2,-6719,0.81,0.2063],[1789144754383.877,6467,-6726.8,0.813,0.2064],[1789167696712.4238,6494.5,-6757.9,0.81,0.207],[1789196374618.551,6528.5,-6796.5,0.814,0.2075],[1789247994733.1697,6590.1,-6866.6,0.824,0.2085],[1789253730297.795,6597,-6874.4,0.824,0.2086],[1789282408138.2617,6631.4,-6913.6,0.824,0.2092],[1789311085904.4583,6665.7,-6952.9,0.83,0.2097],[1789322557006.9536,6679.5,-6968.6,0.831,0.2099],[1789339763661.1194,6700.3,-6992.4,0.828,0.2103],[1789368441442.001,6734.9,-7032.1,0.832,0.2108],[1789397119138.1917,6769.5,-7071.7,0.837,0.2113],[1789408590207.857,6783.3,-7087.6,0.838,0.2115],[1789425796778.217,6803.9,-7111.4,0.834,0.2119],[1789454474467.4875,6839,-7151.7,0.842,0.2124],[1789483152120.468,6873.7,-7191.8,0.845,0.2129],[1789494623159.9182,6887.7,-7207.9,0.843,0.2131],[1789511829699.178,6908.5,-7232,0.847,0.2133],[1789540507257.1277,6943.4,-7272.4,0.841,0.2138],[1789586391293.867,6999.1,-7336.9,0.853,0.2147],[1789597862298.7166,7013.1,-7353.2,0.852,0.215],[1789626539801.386,7048.2,-7394,0.858,0.2156],[1789655217233.1646,7082.7,-7434.2,0.859,0.2161],[1789678159166.0186,7110.6,-7466.8,0.861,0.2165],[1789683894645.1084,7117.6,-7474.9,0.86,0.2166],[1789718307534.452,7159.4,-7523.8,0.863,0.2174],[1789741249412.83,7187.1,-7556.3,0.864,0.2179],[1789746984878.1199,7194,-7564.4,0.864,0.218],[1789769926764.3035,7221.9,-7597.2,0.863,0.2184],[1789798604085.5215,7256.5,-7637.8,0.864,0.2191],[1789844487721.3374,7311.9,-7703,0.868,0.2199],[1789855958626.8513,7325.7,-7719.4,0.868,0.2202],[1789913313065.3857,7394.6,-7800.9,0.871,0.2214],[1789924783944.1045,7408.4,-7817.2,0.87,0.2216],[1789941990282.923,7429.1,-7841.8,0.872,0.222],[1789976402888.824,7470.4,-7890.9,0.872,0.2226],[1789999344609.9714,7497.8,-7923.6,0.871,0.2231],[1790005080040.7007,7504.7,-7931.8,0.87,0.2233],[1790028021744.5881,7532.2,-7964.6,0.875,0.2237],[1790056698897.3096,7566.7,-8005.8,0.873,0.2243],[1790091111411.6401,7607.8,-8055,0.869,0.2251],[1790096846829.4143,7614.6,-8063.2,0.868,0.2253],[1790114053078.3518,7635.2,-8087.9,0.867,0.2256],[1790148465596.1423,7676.2,-8137.2,0.877,0.2262],[1790171407233.4841,7703.6,-8170.2,0.878,0.2267],[1790188613459.1267,7724.2,-8195.1,0.876,0.2271],[1790205819654.514,7744.7,-8219.8,0.883,0.2274],[1790234496696.6748,7779.3,-8261.7,0.881,0.2281],[1790274644464.5881,7827.4,-8320.1,0.876,0.2289],[1790291850628.9155,7847.5,-8344.4,0.893,0.2291],[1790320527604.5308,7882,-8386.3,0.893,0.2296],[1790349204530.0156,7916.5,-8428.5,0.9,0.2301],[1790354939912.3445,7923.3,-8436.8,0.902,0.2302],[1790372146054.1814,7944.2,-8462.3,0.9,0.2305],[1790406558342.1604,7985.8,-8513.2,0.911,0.2306],[1790435235217.555,8020.4,-8555.7,0.913,0.2317],[1790440970590.3486,8027.4,-8564.3,0.915,0.2317],[1790463912078.224,8055.5,-8598.8,0.914,0.2322],[1790492588903.5286,8090.5,-8642,0.924,0.2326],[1790532736445.09,8139.9,-8703,0.92,0.2335],[1790578619319.7354,8195.8,-8772.5,0.93,0.2342],[1790607296077.6494,8231.1,-8816.4,0.932,0.2349],[1790693326246.7444,8336.8,-8948.5,0.939,0.2364],[1790744944263.5671,8400.1,-9028.1,0.942,0.2373],[1790767943573.7402,8778.2,-9503.8,16.481,0.2351],[1790785365897.8687,10036.5,-11172.3,47.482,0.2275],[1790808538671.635,11194.3,-12964.9,47.49,0.2198],[1790825918279.6,11940.8,-14309.1,47.492,0.2132],[1790866470647.5317,13235.4,-17444.2,47.496,0.2027],[1790878057030.0698,13483.1,-18339.6,47.495,0.2004],[1790895436586.2146,13748.6,-19682.7,47.501,0.1977],[1790924402556.8828,13902.2,21549.4,47.503,0.1937],[1790953368505.0608,13692.3,19312.9,47.504,0.1896],[1790982334435.0935,13124.7,17077.2,47.509,0.1838],[1791011300390.1914,12215,14842.3,47.512,0.1761],[1791040266297.774,10986.9,12607.2,47.516,0.1663],[1791069232219.1968,9472.9,10372,47.516,0.1557],[1791098198162.2249,7711.5,8135.8,47.515,0.1455],[1791127164038.7073,5748.4,5898.3,47.525,0.1369],[1791156129911.7297,3634.2,3659.5,47.531,0.1306],[1791185095799.4373,1423.8,1418.7,47.529,0.1263],[1791214061699.2146,828.7,-823.5,47.539,0.1224],[1791219854876.241,1277.3,-1272.1,47.539,0.1216],[1791237234408.2058,2614.5,-2618.1,47.542,0.119],[1791271993464.2896,5203.5,-5310.7,47.544,0.1116],[1791300959333.007,7215,-7554.8,47.549,0.103],[1791306752507.4185,7596.2,-8003.6,47.55,0.1011],[1791324132024.6577,8690.3,-9350,47.548,0.095],[1791358891074.7065,10623.1,-12042.5,47.553,0.0824],[1791382063705.9272,11693.3,-13837,47.556,0.0847],[1791399443184.3013,12368.2,-15182.6,47.556,0.0816],[1791411029499.4487,12753.7,-16079.5,47.554,0.08],[1791445788476.0723,13583.6,-18770.3,47.56,0.0774],[1791474754231.5737,13884.6,-21011.7,47.568,0.0761],[1791497926836.884,13863.1,20664.4,47.57,0.0744],[1791532685754.7268,13395.6,17976.2,47.57,0.0695],[1791567444604.3342,12423.6,15289,47.58,0.0616],[1791584824029.118,11759.3,13945.5,47.578,0.057],[1791619582885.6453,10106.2,11259,47.584,0.0482],[1791642755417.49,8788.5,9467.5,47.581,0.0443],[1791654341679.9321,8073,8571.7,47.592,0.0431],[1791671720989.8098,6937.4,7228,47.586,0.0426],[1791700686639.0557,4902.7,4985.9,47.606,0.0442],[1791729652173.3955,2739.1,2743.4,47.6,0.0468],[1791741238399.5876,1849.4,1845.2,47.619,0.0473],[1791758617781.201,503.2,497.9,47.619,0.0481],[1791844755602.096,484.3,-484.1,-0.208,0.0015],[1791873423625.8389,474.7,-474.5,-0.203,0.0015],[1791902091608.0608,465.1,-464.9,-0.2,0.0015],[1791930759547.1128,455.8,-455.6,-0.196,0.0016],[1791959427460.2146,446.5,-446.3,-0.194,0.0016],[1791988095332.721,437.4,-437.1,-0.191,0.0016],[1791993828904.1162,435.6,-435.3,-0.192,0.0016],[1792028230298.7725,424.9,-424.6,-0.199,0.0015],[1792079806597.3342,214,-213.8,-2.493,0.0025],[1792085537538.7295,192.4,-192.3,-2.393,0.0025],[1792108460702.0215,102.1,-102,-2.398,0.003],[1792125653110.5593,34.76,-34.6,-2.387,0.0031],[1792160051505.3928,3.389,-3.3,-0.098,0.0037],[1792177252732.7925,3.27,-3.1,-0.016,0.004],[1792223122459.0884,2.067,-2.1,-0.019,0.0011],[1792257524625.2954,0.759,-0.8,-0.019,0.0004],[1792309128549.4163,5.057,-5,0.144,0.0001],[1792326330171.664,9.143,-9.1,0.146,0.0001],[1792366487631.0557,173.5,-173.3,2.501,0.001],[1792395171605.9492,291.7,-291.4,2.501,0.0005],[1792441065773.0698,480.1,-479.7,2.507,0.0009],[1792481201121.0144,478.2,-477.8,-0.016,0.001],[1792538537346.451,476.9,-476.5,-0.007,0.0011],[1792567205404.7139,476.3,-475.9,-0.003,0.0011],[1792595873407.6963,475.4,-475,-0.007,0.0009],[1792624541419.2886,475.1,-474.7,-0.004,0.0009],[1792653209405.011,475.1,-474.7,-0.001,0.0008],[1792676143803.7275,475.4,-475,-0.003,0.0007],[1792710545341.815,475.4,-475,0.007,0.0008],[1792739213279.137,475.8,-475.4,0.008,0.0007],[1792796549061.3252,477.1,-476.6,0.016,0.0014],[1792825216933.8315,477.9,-477.5,0.017,0.0017],[1792945621692.0151,482.6,-482.1,0.028,0.0016],[1792968555874.7605,483.7,-483.2,0.03,0.0017],[1792997223588.3057,485.1,-484.6,0.03,0.0021],[1793054558913.4053,488.2,-487.7,0.036,0.0021],[1793083226566.48,490,-489.5,0.039,0.002],[1793140561751.6086,493.7,-493.2,0.044,0.0018],[1793197896859.8916,497.9,-497.4,0.048,0.0018],[1793226564380.7202,500.1,-499.6,0.049,0.0018],[1793255231870.4888,502.3,-501.8,0.05,0.0019],[1793312566785.2104,507,-506.5,0.053,0.0018],[1793341234219.6985,509.7,-509.1,0.054,0.0019],[1793369901593.6763,512,-511.4,0.055,0.0019],[1793398568976.304,514.7,-514.1,0.059,0.0019],[1793432969811.921,518.1,-517.6,0.064,0.0019],[1793484570961.7258,523.4,-522.9,0.07,0.002]],"forecasts":[[1790578619319.7354,8156.29,1790581386319.7354,8156.29],[1790607296077.6494,8191.867,1790610041077.6494,8191.87],[1790693326246.7444,8298.897,1790696015246.7444,8298.9],[1790744944263.5671,8362.991,1790747598263.5671,8362.99],[1790767943573.7402,8743.608,1790769750573.7402,8743.18],[1790785365897.8687,10032.483,1790785305897.8687,10032.48],[1790808538671.635,54.844,1791203294671.635,54.82],[1790825918279.6,54.959,1791203272279.6,54.88],[1790866470647.5317,54.716,1791203307647.5317,54.83],[1790878057030.0698,54.682,1791203313030.0698,54.84],[1790895436586.2146,54.847,1791203288586.2146,54.83],[1790924402556.8828,54.755,1791203302556.8828,54.82],[1790953368505.0608,54.767,1791203301505.0608,54.82],[1790982334435.0935,54.78,1791203299435.0935,54.82],[1791011300390.1914,54.764,1791203302390.1914,54.82],[1791040266297.774,54.779,1791203299297.774,54.82],[1791069232219.1968,54.773,1791203301219.1968,54.82],[1791098198162.2249,54.803,1791203298162.2249,54.82],[1791127164038.7073,54.772,1791203300038.7073,54.82],[1791156129911.7297,54.839,1791203298911.7297,54.82],[1791185095799.4373,54.853,1791203298799.4373,54.82],[1791214061699.2146,823.032,1791214001699.2146,823.03],[1791219854876.241,1271.559,1791219794876.241,1271.56],[1791237234408.2058,2608.866,1791237174408.2058,2608.87],[1791271993464.2896,5198.17,1791271933464.2896,5198.17],[1791300959333.007,7210.099,1791300899333.007,7210.12],[1791306752507.4185,7591.407,1791306692507.4185,7591.41],[1791324132024.6577,8685.821,1791324072024.6577,8685.82],[1791358891074.7065,53.693,1791765009074.7065,53.9],[1791382063705.9272,53.538,1791765040705.9272,54.13],[1791399443184.3013,53.396,1791765066184.3013,54.42],[1791411029499.4487,53.257,1791765090499.4487,54.78],[1791445788476.0723,53.514,1791765042476.0723,54.15],[1791474754231.5737,53.772,1791764992231.5737,53.84],[1791497926836.884,53.782,1791764988836.884,53.83],[1791532685754.7268,53.62,1791765017754.7268,53.95],[1791567444604.3342,53.788,1791764983604.3342,53.82],[1791584824029.118,53.777,1791764987029.118,53.83],[1791619582885.6453,53.759,1791764989885.6453,53.84],[1791642755417.49,53.767,1791764990417.49,53.84],[1791654341679.9321,53.782,1791764984679.9321,53.83],[1791671720989.8098,53.709,1791764998989.8098,53.86],[1791700686639.0557,53.814,1791764974639.0557,53.82],[1791729652173.3955,53.793,1791764981173.3955,53.82],[1791741238399.5876,53.841,1791764971399.5876,53.82],[1791758617781.201,53.877,1791764966781.201,53.82],[1791844755602.096,399.238,1792104468602.096,123.11],[1791873423625.8389,394.188,1792133105625.8389,10.81],[1791902091608.0608,384.31,1792161760608.0608,4.24],[1791930759547.1128,377.317,1792190423547.1128,4.4],[1791959427460.2146,367.995,1792219069460.2146,2.17],[1791988095332.721,361.052,1792247722332.721,1.13],[1791993828904.1162,359.55,1792253454904.1162,0.99],[1792028230298.7725,350.489,1792287868298.7725,0.61],[1792079806597.3342,1.183,1792132509597.3342,10.38],[1792085537538.7295,4.58,1792135704538.7295,4.55],[1792108460702.0215,4.511,1792135592702.0215,4.57],[1792125653110.5593,4.537,1792135660110.5593,4.54],[1792160051505.3928,0.28,1792189972505.3928,4.45],[1792177252732.7925,0.243,1792296115732.7925,2.04],[1792223122459.0884,0.012,1792479784459.0884,481.26],[1792257524625.2954,0.009,1792457076625.2954,548.66],[1792309128549.4163,5.042,1792309068549.4163,5.04],[1792326330171.664,9.126,1792326270171.664,9.13],[1792366487631.0557,173.12,1792367227631.0557,173.12],[1792395171605.9492,291.037,1792396037605.9492,291.04],[1792441065773.0698,479.469,1792441915773.0698,479.47],[1792481201121.0144,476.679,1792584652121.0144,475.5],[1792538537346.451,476.646,1792573197346.451,476.18],[1792567205404.7139,476.164,1792584654404.7139,475.5],[1792595873407.6963,474.918,1792659120407.6963,475.03],[1792624541419.2886,474.916,1792659128419.2886,475.03],[1792653209405.011,475.014,1792653396405.011,475.01],[1792676143803.7275,475.334,1792676288803.7275,475.02],[1792710545341.815,475.413,1792710681341.815,475.41],[1792739213279.137,475.804,1792739314279.137,475.8],[1792796549061.3252,477.063,1792796564061.3252,477.06],[1792825216933.8315,477.926,1792825207933.8315,477.93],[1792945621692.0151,482.548,1792945561692.0151,482.55],[1792968555874.7605,483.698,1792968495874.7605,483.7],[1792997223588.3057,485.067,1792997163588.3057,485.07],[1793054558913.4053,488.176,1793054498913.4053,488.18]],"window":[1790553600000,1793059200000],"arrive":[1792160051505.3928,3.39],"min":[1792257524625.2954,0.76],"blind":[[24,385.7],[48,385.8]],"sets":[567,663]};
+  if (typeof module === 'object' && module.exports) module.exports = d; else (root.OW = root.OW || {}).real = d;
+})(typeof self !== 'undefined' ? self : this);
+
+/* Results of runs on Space-Track data, 28 Nov 2026. Numbers only; sources and method are in REAL_DATA_FINDINGS.md. */
+(function (root) {
+  var d = {
+    asOf: '27 Nov 2026, 23:17 UTC',
+    tonight: {
+      payloads: 17814, comparisons: 12587419, docked: 24,
+      flagged: [
+        { target: 'ICEYE-X36', targetOwner: 'ICEYE, Finland (US-registered)', other: 'Cosmos 2612', otherOwner: 'Russia', level: 2,
+          plane: 0.004, da: -0.18, along: 623, side: 'behind',
+          note: 'The satellite that came within 1 km in October. It returned to the same orbit on 21 October and has held there since.' },
+        { target: 'Sentinel-2A', targetOwner: 'EU Copernicus programme', other: 'Object B of launch 2026-178', otherOwner: 'launched from China, 5 Aug 2026; country not yet assigned in the catalogue', level: 2,
+          plane: 0.039, da: 0.69, along: 191, side: 'behind',
+          note: 'One of two large imaging satellites placed in Sentinel-2\'s orbit, 0.7 km higher, drifting slowly through the constellation. It passed 13 km from Sentinel-2A on 25 November; its twin passed 16 km from Sentinel-2C on 8 October. Nothing indicates hostile intent: imaging missions often choose this orbit so their data lines up with Sentinel-2. The rule flags it because it cannot tell the difference, and an operator would want to know either way.' }
+      ],
+      watch: [
+        { target: 'ICEYE-X37', other: 'Cosmos 2613', plane: 0.194, da: 3.41, along: 6567, rate: 476, note: 'Drawing level around 11 December if nothing changes, 3.4 km higher.' },
+        { target: 'ICEYE-X37', other: 'Cosmos 2611', plane: 0.053, da: 1.32, along: 9943, rate: 181, note: 'Drawing level in late January if nothing changes.' }
+      ]
+    },
+    events: [
+      { name: 'SJ-12 approaches SJ-6F', who: 'China', year: 2010, alert: '8 Aug 2010', arrive: '19 Aug 2010', lead: 11.3, clock: 'epoch' },
+      { name: 'Payload C approaches SJ-7', who: 'China', year: 2013, alert: '17 Aug 2013', arrive: '17 Aug 2013', lead: 0.3, clock: 'epoch' },
+      { name: 'ADRAS-J approaches a spent H-2A stage', who: 'Japan', year: 2024, alert: '21 Mar 2024', arrive: '13 Apr 2024', lead: 23.2, clock: 'publication' },
+      { name: 'Cosmos 2612 approaches ICEYE-X36', who: 'Russia', year: 2026, alert: '13 Oct 2026', arrive: '16 Oct 2026', lead: 3.1, clock: 'publication' }
+    ],
+    quiet: { neighbours: 57, sets: 32000, months: 6, alerts: 0, siblings: 6 },
+    publicWarnings: [
+      { t: Date.UTC(2026, 9, 13, 10, 59), who: 'This ladder, Parked alert', ours: true },
+      { t: Date.UTC(2026, 9, 15, 12), who: 'CSIS analysis, first public warning' },
+      { t: Date.UTC(2026, 9, 17, 12), who: 'Independent trackers post on social media' },
+      { t: Date.UTC(2026, 9, 18, 19, 6), who: 'LeoLabs statement' }
+    ],
+    ruler: { sat: 'Sentinel-1C', month: 'September 2026', n: 70, median: 442, p95: 1592, max: 3272, radial: 99, along: 809, cross: 158 },
+    pubLag: { median: 3.5, p90: 5.9 }
+  };
+  if (typeof module === 'object' && module.exports) module.exports = d; else (root.OW = root.OW || {}).findings = d;
+})(typeof self !== 'undefined' ? self : this);
+
+/* OrbitWitness engine — real element sets in, ladder observations out. Needs satellite.js (SGP4). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./orbit.js'), require('satellite.js'));
+  else (root.OW = root.OW || {}).tle = factory(root.OW.orbit, root.satellite);
+})(typeof self !== 'undefined' ? self : this, function (orbit, sat) {
+  'use strict';
+  /* Parse a text file of element sets (2-line or 3-line format, any number of sets, one object). */
+  function parse(text) {
+    var lines = text.split(/\r?\n/).map(function (l) { return l.replace(/\s+$/, ''); }).filter(Boolean), out = [];
+    for (var i = 0; i < lines.length - 1; i++) {
+      if (lines[i].charAt(0) === '1' && lines[i + 1].charAt(0) === '2' && lines[i].length >= 68 && lines[i + 1].length >= 68) {
+        var rec = sat.twoline2satrec(lines[i], lines[i + 1]);
+        if (rec && !rec.error) out.push({ rec: rec, t: (rec.jdsatepoch + (rec.jdsatepochF || 0) - 2440587.5) * 86400e3, norad: lines[i].substr(2, 5).trim(), l1: lines[i], l2: lines[i + 1] });
+        i++;
+      }
+    }
+    out.sort(function (a, b) { return a.t - b.t; });
+    return out.filter(function (e, k) { return k === 0 || e.t !== out[k - 1].t; });
+  }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function norm(a) { return Math.sqrt(dot(a, a)); }
+  function unit(a) { var n = norm(a); return [a[0] / n, a[1] / n, a[2] / n]; }
+  function state(e, t) {
+    var pv = sat.propagate(e.rec, new Date(t));
+    if (!pv || !pv.position || !isFinite(pv.position.x)) return null;
+    return { r: [pv.position.x, pv.position.y, pv.position.z], v: [pv.velocity.x, pv.velocity.y, pv.velocity.z] };
+  }
+  /* Relative state of the chaser against the target at time t, each from its own element set. */
+  function relative(chaserSet, targetSet, t) {
+    var c = state(chaserSet, t), g = state(targetSet, t);
+    if (!c || !g) return null;
+    var dr = [c.r[0] - g.r[0], c.r[1] - g.r[1], c.r[2] - g.r[2]];
+    var hc = unit(cross(c.r, c.v)), hg = unit(cross(g.r, g.v));
+    var plane = Math.acos(Math.max(-1, Math.min(1, dot(hc, hg)))) * orbit.R2D;
+    // along-track: angle between the target and the chaser's position projected into the target's plane
+    var rg = unit(g.r), ig = cross(hg, rg);
+    var ang = Math.atan2(dot(c.r, ig), dot(c.r, rg));
+    var aC = orbit.smaFromMeanMotion(chaserSet.rec.no / 60), aG = orbit.smaFromMeanMotion(targetSet.rec.no / 60);
+    return { t: t, range_km: norm(dr), along_km: ang * aG, da_km: aC - aG, plane_deg: plane, a_km: aG };
+  }
+  /* One observation per new chaser element set, paired with the freshest target set at or before it. */
+  function observations(chaserSets, targetSets, opts) {
+    opts = opts || {};
+    var maxAgeH = opts.maxTargetAgeH || 72, obs = [], j = 0;
+    chaserSets.forEach(function (c) {
+      while (j + 1 < targetSets.length && targetSets[j + 1].t <= c.t) j++;
+      var g = targetSets[j]; if (!g) return;
+      if (g.t > c.t && j === 0) { /* target history starts later: use its first set */ }
+      if (Math.abs(c.t - g.t) > maxAgeH * 3600e3) return;
+      var rel = relative(c, g, c.t);
+      if (rel) { rel.src = 'element sets ' + c.norad + ' / ' + g.norad; rel.targetAgeH = (c.t - g.t) / 3600e3; obs.push(rel); }
+    });
+    return obs;
+  }
+  /* Co-planar screen: which objects in a catalogue snapshot share the target's plane right now. */
+  function coplanarScreen(targetSet, catalogueSets, t, maxPlaneDeg) {
+    var hits = [];
+    catalogueSets.forEach(function (c) {
+      if (c.norad === targetSet.norad) return;
+      var rel = relative(c, targetSet, t);
+      if (rel && rel.plane_deg <= (maxPlaneDeg || 0.16)) hits.push({ norad: c.norad, plane_deg: rel.plane_deg, da_km: rel.da_km, along_km: rel.along_km, range_km: rel.range_km });
+    });
+    hits.sort(function (a, b) { return a.range_km - b.range_km; });
+    return hits;
+  }
+  /* Build a valid element set from mean elements (used by the tests and the examples). */
+  function makeTle(o) {
+    function pad(s, n) { s = String(s); while (s.length < n) s = ' ' + s; return s; }
+    function zpad(s, n) { s = String(s); while (s.length < n) s = '0' + s; return s; }
+    function ck(l) { var s = 0; for (var i = 0; i < 68; i++) { var ch = l.charAt(i); if (ch >= '0' && ch <= '9') s += +ch; else if (ch === '-') s += 1; } return s % 10; }
+    var d = new Date(o.epoch), y = d.getUTCFullYear(), doy = (o.epoch - Date.UTC(y, 0, 1)) / 86400e3 + 1;
+    var ep = zpad(y % 100, 2) + zpad(doy.toFixed(8), 12);
+    var n = Math.sqrt(orbit.MU / Math.pow(o.a_km, 3)) * 86400 / (2 * Math.PI);
+    var l1 = '1 ' + zpad(o.norad, 5) + 'U 26001A   ' + ep + '  .00000000  00000-0  00000-0 0  999';
+    var l2 = '2 ' + zpad(o.norad, 5) + ' ' + pad(o.inc_deg.toFixed(4), 8) + ' ' + pad((((o.raan_deg % 360) + 360) % 360).toFixed(4), 8) + ' ' + zpad(Math.round((o.ecc || 0.0001) * 1e7), 7) + ' ' + pad((o.argp_deg || 0).toFixed(4), 8) + ' ' + pad((((o.ma_deg % 360) + 360) % 360).toFixed(4), 8) + ' ' + pad(n.toFixed(8), 11) + zpad(1, 5);
+    return [l1 + ck(l1), l2 + ck(l2)];
+  }
+  return { parse: parse, relative: relative, observations: observations, coplanarScreen: coplanarScreen, makeTle: makeTle };
+});
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var OWN = window.OW, L = OWN.ladder, S = OWN.scenario, PB = OWN.playbook, EV = OWN.evidence, RC = OWN.recover;
+  var $ = function (id) { return document.getElementById(id); };
+  var H = 3600e3, DAY = 86400e3;
+  var LCOL = ['var(--l0)', 'var(--l1)', 'var(--l2)', 'var(--l3)', 'var(--l4)', 'var(--l5)'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtT(t) { var d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()); }
+  function fmtD(t) { var d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; }
+  function fmtKm(x) { if (x == null || !isFinite(x)) return 'not known'; return x >= 100 ? Math.round(x).toLocaleString('en-US') + ' km' : x >= 10 ? x.toFixed(1) + ' km' : x.toFixed(2) + ' km'; }
+  function fmtLead(h) { if (h == null) return 'did not fire'; var a = Math.abs(h); var s = a >= 48 ? (a / 24).toFixed(1) + ' days' : a.toFixed(1) + ' h'; return h >= 0 ? s + ' before' : s + ' after'; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function pill(level) { return '<i style="background:' + LCOL[level] + '"></i>' + L.LEVELS[level]; }
+  var tip = $('tip');
+  function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; var x = e.clientX + 14, y = e.clientY + 14; if (x + 270 > window.innerWidth) x = e.clientX - 274; tip.style.left = Math.max(4, x) + 'px'; tip.style.top = y + 'px'; }
+  function hideTip() { tip.style.display = 'none'; }
+
+  /* ---------- state ---------- */
+  var CTRL = [
+    { k: 'colocRadiusKm', label: 'Co-location radius', min: 5, max: 50, step: 1, unit: ' km' },
+    { k: 'colocMinSpanH', label: 'Persistence for CO-LOCATED', min: 6, max: 48, step: 1, unit: ' h' },
+    { k: 'darkH', label: 'Silence that counts as dark', min: 6, max: 36, step: 1, unit: ' h' },
+    { k: 'approachHorizonH', label: 'Arrival horizon for APPROACH', min: 12, max: 120, step: 6, unit: ' h' },
+    { k: 'parkedMaxAlongKm', label: 'Distance that counts as PARKED', min: 100, max: 2000, step: 50, unit: ' km' }
+  ];
+  var RD = OWN.real || null, FN = OWN.findings || null;
+  var st = { mode: RD ? 'real' : 'recon', lagH: 3.5, cadence: 6, over: {}, obs: null, curve: null, res: null, win: null, ca: 0, idx: 0, playing: null, chain: null, chainView: null };
+
+  function compute() {
+    if (st.mode === 'recon') { st.obs = S.observations(st.cadence); st.curve = S.curve(30); st.win = S.window.slice(); }
+    if (st.mode === 'real') { st.obs = RD.obs.map(function (o) { return { te: o[0], t: o[0] + st.lagH * H, range_km: o[1], along_km: o[2], da_km: o[3], plane_deg: o[4] }; }); st.win = RD.window.slice(); }
+    st.res = L.run(st.obs, st.over, { start: st.obs[0].t, end: st.win[1], stepMin: 60 });
+    st.ticks = st.res.ticks.filter(function (k) { return k.t >= st.win[0]; });
+    st.idx = Math.min(st.idx, st.ticks.length - 1);
+    st.chain = EV.fromLadder(st.res, { source: st.mode === 'recon' ? S.provenance : st.mode === 'real' ? 'Space-Track element sets, NORAD 68762 and 59103' : 'element sets loaded in the browser', timeSource: 'replay clock' });
+    st.chainView = JSON.parse(JSON.stringify(st.chain));
+  }
+  var REALCA = RD ? [{ label: 'First element set inside 5 km', t: RD.arrive[0] }, { label: 'Smallest tracked separation', t: RD.min[0] }, { label: 'Published closest approach', t: Date.UTC(2026, 9, 18, 6, 33) }] : [];
+  function caList() { return st.mode === 'real' ? REALCA : S.closestApproach; }
+  function caTime() { return st.mode === 'tle' ? st.minT : caList()[st.ca].t; }
+
+  /* ---------- WARN: tiles ---------- */
+  function renderTiles() {
+    var lt = L.leadTimes(st.res, caTime());
+    var alone = L.run(st.obs, Object.assign({}, st.over, { floorKm: 0, darkH: 1e9 }), { start: st.obs[0].t, end: st.win[1], stepMin: 60 });
+    var aloneLead = alone.firstReach[4] ? (caTime() - alone.firstReach[4].t) / H : null;
+    var tiles = [
+      { k: 'On the watchlist', lv: 1, h: lt.WATCH && lt.WATCH.leadH, d: lt.WATCH ? 'Shared your orbit plane since ' + fmtD(lt.WATCH.t) : 'Never shared your plane' },
+      { k: 'PARKED alert', lv: 2, h: lt.PARKED && lt.PARKED.leadH, d: lt.PARKED ? 'Fired ' + fmtT(lt.PARKED.t) + ' UTC' : '' },
+      { k: 'APPROACH alert', lv: 3, h: lt.APPROACH && lt.APPROACH.leadH, d: lt.APPROACH ? 'Fired ' + fmtT(lt.APPROACH.t) + ' UTC' : '' },
+      { k: 'Co-location rule on its own', lv: 4, h: aloneLead, d: alone.firstReach[4] ? 'Fired ' + fmtT(alone.firstReach[4].t) + ' UTC. This was the only rule in the first design.' : 'Never satisfied' }
+    ];
+    if (st.mode === 'real') tiles.push({ k: 'Collision forecast, a day before arrival', lv: 0, raw: Math.round(RD.blind[0][1]) + '<small>km</small>', d: 'What standard screening predicted for the moment the object arrived ' + RD.arrive[1].toFixed(1) + ' km away.' });
+    $('warn-tiles').innerHTML = tiles.map(function (x) {
+      var parts = fmtLead(x.h).split(' ');
+      var big = x.raw ? '<span class="v">' + x.raw + '</span>' : x.h == null ? '<span class="v">none</span>' : '<span class="v">' + parts[0] + '<small>' + parts.slice(1).join(' ') + '</small></span>';
+      return '<div class="tile" style="border-top-color:' + LCOL[x.lv] + '"><span class="k">' + x.k + '</span>' + big + '<span class="d">' + x.d + '</span></div>';
+    }).join('');
+  }
+
+  /* ---------- WARN: plot ---------- */
+  var G = { W: 1000, Ht: 400, l: 80, r: 168, t: 16, b: 70 };
+  function xOf(t) { return G.l + (t - st.win[0]) / (st.win[1] - st.win[0]) * (G.W - G.l - G.r); }
+  var YLO = 0.3, YMIN = Math.log10(YLO), YMAX = Math.log10(20000);
+  function yOf(km) { var v = Math.log10(Math.max(YLO, Math.min(20000, km))); return G.t + (YMAX - v) / (YMAX - YMIN) * (G.Ht - G.t - G.b); }
+  function renderPlot() {
+    var cfg = st.res.config, s = [], x0 = G.l, x1 = G.W - G.r, yb = G.Ht - G.b;
+    s.push('<svg viewBox="0 0 ' + G.W + ' ' + G.Ht + '" role="img" aria-label="Separation over time on a logarithmic scale, with the alert level underneath">');
+    YLO = st.mode === 'real' ? 0.005 : 0.3; YMIN = Math.log10(YLO);
+    (st.mode === 'real' ? [0.01, 0.1, 1, 10, 100, 1000, 10000] : [1, 10, 100, 1000, 10000]).forEach(function (v) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yOf(v) + '" y2="' + yOf(v) + '" stroke="var(--grid)"/>');
+      s.push('<text x="' + (x0 - 8) + '" y="' + (yOf(v) + 4) + '" text-anchor="end" font-size="12" fill="var(--ink2)">' + (v < 1 ? (v * 1000) + ' m' : v.toLocaleString('en-US') + ' km') + '</text>');
+    });
+    var span = st.win[1] - st.win[0], stepD = span > 40 * DAY ? 14 : span > 16 * DAY ? 4 : span > 6 * DAY ? 2 : 1;
+    var d0 = Math.ceil(st.win[0] / DAY) * DAY;
+    for (var d = d0; d <= st.win[1]; d += stepD * DAY) {
+      s.push('<line x1="' + xOf(d) + '" x2="' + xOf(d) + '" y1="' + G.t + '" y2="' + yb + '" stroke="var(--grid)"/>');
+      s.push('<text x="' + xOf(d) + '" y="' + (G.Ht - 8) + '" text-anchor="middle" font-size="12" fill="var(--ink2)">' + fmtD(d) + '</text>');
+    }
+    // gap
+    if (st.mode === 'recon') {
+      var gx0 = xOf(S.gapChaser[0]), gx1 = xOf(S.gapChaser[1]);
+      s.push('<rect x="' + gx0 + '" y="' + G.t + '" width="' + Math.max(2, gx1 - gx0) + '" height="' + (yb - G.t) + '" fill="var(--ink2)" opacity="0.18"/>');
+    }
+    // thresholds, labelled at the right edge
+    [[cfg.approachMaxRangeKm, 'approach range ' + cfg.approachMaxRangeKm.toLocaleString('en-US') + ' km'], [cfg.colocRadiusKm, 'co-location radius ' + cfg.colocRadiusKm + ' km'], [cfg.floorKm, 'tracking floor ' + cfg.floorKm + ' km']].forEach(function (th) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yOf(th[0]) + '" y2="' + yOf(th[0]) + '" stroke="var(--ink2)" stroke-dasharray="5 4"/>');
+      s.push('<text x="' + (x1 + 6) + '" y="' + (yOf(th[0]) + 4) + '" font-size="11.5" fill="var(--ink2)">' + th[1] + '</text>');
+    });
+    // closest approach marker
+    var ca = caTime();
+    if (ca) { s.push('<line x1="' + xOf(ca) + '" x2="' + xOf(ca) + '" y1="' + G.t + '" y2="' + yb + '" stroke="var(--ink)" stroke-width="1"/>');
+      s.push('<text x="' + (xOf(ca) + 5) + '" y="' + (G.t + 12) + '" font-size="11.5" fill="var(--ink)">closest approach</text>'); }
+    // curve
+    function path(pts) { return pts.map(function (p, i) { return (i ? 'L' : 'M') + xOf(p.t).toFixed(1) + ' ' + yOf(p.range_km).toFixed(1); }).join(''); }
+    if (st.mode === 'recon') {
+      var a = st.curve.filter(function (p) { return p.t <= S.gapChaser[0]; }), g = st.curve.filter(function (p) { return p.t >= S.gapChaser[0] && p.t <= S.gapChaser[1]; }), b = st.curve.filter(function (p) { return p.t >= S.gapChaser[1]; });
+      s.push('<path d="' + path(a) + '" fill="none" stroke="var(--accent)" stroke-width="2"/>');
+      s.push('<path d="' + path(g) + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 4"/>');
+      s.push('<path d="' + path(b) + '" fill="none" stroke="var(--accent)" stroke-width="2"/>');
+    } else {
+      var pts = st.obs.filter(function (o) { return o.range_km != null && (o.te || o.t) >= st.win[0] && (o.te || o.t) <= st.win[1]; }).map(function (o) { return { t: o.te || o.t, range_km: o.range_km }; });
+      s.push('<path d="' + path(pts) + '" fill="none" stroke="var(--accent)" stroke-width="2"/>');
+    }
+    if (st.mode === 'real') {
+      RD.forecasts.forEach(function (f, i) { var x = xOf(f[0]), y = yOf(f[1]); s.push('<path class="fc" data-i="' + i + '" d="M' + x.toFixed(1) + ' ' + (y - 5).toFixed(1) + 'l5 5l-5 5l-5 -5z" fill="var(--series2)" stroke="var(--surface)" stroke-width="1"/>'); });
+      var pw = FN.publicWarnings[1].t; s.push('<line x1="' + xOf(pw) + '" x2="' + xOf(pw) + '" y1="' + G.t + '" y2="' + yb + '" stroke="var(--ink2)" stroke-dasharray="2 3"/>');
+      s.push('<text x="' + (xOf(pw) - 5) + '" y="' + (G.t + 12) + '" text-anchor="end" font-size="11.5" fill="var(--ink2)">first public warning</text>');
+    }
+    st.obs.forEach(function (o) { var ot = o.te || o.t; if (o.range_km != null && ot >= st.win[0] && ot <= st.win[1] && st.mode !== 'real') s.push('<circle cx="' + xOf(ot).toFixed(1) + '" cy="' + yOf(o.range_km).toFixed(1) + '" r="2.4" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/>'); });
+    // level strip
+    var sy = yb + 14, sh = 20, runs = [], cur = null;
+    st.ticks.forEach(function (k) { if (!cur || cur.level !== k.level) { cur = { level: k.level, t0: k.t, t1: k.t }; runs.push(cur); } cur.t1 = k.t + H; });
+    runs.forEach(function (r) {
+      var rx = xOf(r.t0), rw = Math.max(1.5, xOf(Math.min(r.t1, st.win[1])) - rx - 1);
+      s.push('<rect x="' + rx.toFixed(1) + '" y="' + sy + '" width="' + rw.toFixed(1) + '" height="' + sh + '" rx="2" fill="' + LCOL[r.level] + '"/>');
+      var name = L.LEVELS[r.level];
+      if (rw > name.length * 7.4 + 10) s.push('<text x="' + (rx + 6) + '" y="' + (sy + 14) + '" font-size="11.5" font-weight="600" fill="' + (r.level === 2 ? '#0b0b0b' : '#ffffff') + '">' + name + '</text>');
+    });
+    s.push('<text x="' + (x1 + 6) + '" y="' + (sy + 14) + '" font-size="11.5" fill="var(--ink2)">alert level</text>');
+    s.push('<line id="cursor" x1="0" x2="0" y1="' + G.t + '" y2="' + (sy + sh) + '" stroke="var(--ink)" stroke-width="1.5"/>');
+    s.push('<rect id="hit" x="' + x0 + '" y="' + G.t + '" width="' + (x1 - x0) + '" height="' + (sy + sh - G.t) + '" fill="transparent" style="cursor:crosshair"/>');
+    s.push('</svg>');
+    $('plot').innerHTML = s.join('');
+    $('plot-legend').innerHTML = '<span><i style="border-color:var(--accent)"></i>Separation' + (st.mode === 'recon' ? ' (reconstructed)' : ' from tracking data') + '</span>' + (st.mode === 'real' ? '<span><i class="dot" style="background:var(--series2);border-radius:0;transform:rotate(45deg);width:8px;height:8px"></i>Collision screening: closest approach it predicted for the next 72 h</span>' : '<span><i class="dot" style="background:var(--accent)"></i>New element set</span>') +
+      (st.mode === 'recon' ? '<span><i class="box"></i>No element sets for 14 h 20 min</span><span><i class="dash" style="border-color:var(--accent)"></i>Not observed</span>' : '') + '<span><i class="dash"></i>Threshold</span>' +
+      L.LEVELS.map(function (n, i) { return '<span><i class="dot" style="background:' + LCOL[i] + ';width:10px;height:10px;border-radius:2px"></i>' + n + '</span>'; }).join('');
+    var hit = $('hit'), svg = $('plot').querySelector('svg');
+    function idxAt(e) { var r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * G.W; var t = st.win[0] + (x - G.l) / (G.W - G.l - G.r) * (st.win[1] - st.win[0]); return Math.max(0, Math.min(st.ticks.length - 1, Math.round((t - st.ticks[0].t) / H))); }
+    hit.addEventListener('mousemove', function (e) { var k = st.ticks[idxAt(e)]; showTip(e, fmtT(k.t) + ' UTC<br>' + fmtKm(k.range_km) + ' at the last element set<br>' + L.LEVELS[k.level] + (k.dark ? ' (dark)' : '')); });
+    hit.addEventListener('mouseleave', hideTip);
+    hit.addEventListener('click', function (e) { stop(); st.idx = idxAt(e); renderNow(); });
+    Array.prototype.forEach.call(svg.querySelectorAll('.fc'), function (el) { svg.appendChild(el); el.addEventListener('mousemove', function (e) { var f = RD.forecasts[+el.getAttribute('data-i')]; showTip(e, 'Forecast made ' + fmtT(f[0]) + '<br>predicted ' + fmtKm(f[1]) + ' at ' + fmtT(f[2]) + '<br>tracking later showed ' + fmtKm(f[3])); }); el.addEventListener('mouseleave', hideTip); });
+  }
+
+  /* ---------- WARN: current moment ---------- */
+  function renderNow() {
+    var k = st.ticks[st.idx], scrub = $('scrub');
+    scrub.max = st.ticks.length - 1; scrub.value = st.idx;
+    var c = $('cursor'); if (c) { c.setAttribute('x1', xOf(k.t)); c.setAttribute('x2', xOf(k.t)); }
+    $('now-time').textContent = fmtT(k.t) + ' UTC';
+    $('now-level').innerHTML = pill(k.level) + (k.dark ? ' · dark' : '');
+    var o = null; for (var i = st.obs.length - 1; i >= 0; i--) if (st.obs[i].t <= k.t) { o = st.obs[i]; break; }
+    var facts = [
+      ['Separation at the last element set', o ? fmtKm(o.range_km) : 'none yet'],
+      ['Altitude offset', o && o.da_km != null ? (o.da_km >= 0 ? '+' : '') + o.da_km.toFixed(2) + ' km' : 'not known'],
+      ['Angle between the orbit planes', o && o.plane_deg != null ? o.plane_deg.toFixed(3) + ' deg' : 'not known'],
+      ['Closing rate', k.closingKmDay == null ? 'not known' : (k.closingKmDay >= 0 ? Math.round(k.closingKmDay) + ' km/day closing' : Math.round(-k.closingKmDay) + ' km/day opening')],
+      ['Projected arrival', k.etaH != null && k.closingKmDay > 1 && k.range_km > st.res.config.colocRadiusKm ? 'in ' + k.etaH.toFixed(0) + ' h' : 'none'],
+      ['Age of the last element set', o ? ((k.t - o.t) / H).toFixed(0) + ' h' : 'none yet']
+    ];
+    $('now-facts').innerHTML = facts.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('');
+    $('now-why').innerHTML = (k.reasons.length ? k.reasons : ['No object shares your orbit plane.']).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
+    var step = PB.forLevel(k.level);
+    $('now-actions').innerHTML = step.actions.map(function (a) { return '<li><span class="who">' + a.who + '</span> ' + esc(a.what) + '</li>'; }).join('');
+    $('now-doesnot').textContent = 'Not covered at this level: ' + step.doesNot;
+  }
+  function renderLog() {
+    var ca = caTime();
+    $('log').querySelector('tbody').innerHTML = st.res.transitions.map(function (tr) {
+      return '<tr><td class="mono">' + fmtT(tr.t) + '</td><td><span class="pill">' + pill(tr.from) + '</span> to <span class="pill">' + pill(tr.to) + '</span></td><td>' + esc(tr.reason.replace(/^[A-Z-]+: /, '')) + '</td><td class="num">' + (ca ? fmtLead((ca - tr.t) / H) : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="4" class="muted">No level changes in this period.</td></tr>';
+  }
+  function renderControls() {
+    var cfg = L.cfgWith(st.over);
+    var html = CTRL.map(function (c) {
+      return '<label class="ctl" for="c-' + c.k + '"><span class="ctl-head">' + c.label + ' <b id="cv-' + c.k + '">' + cfg[c.k] + c.unit + '</b></span><input type="range" id="c-' + c.k + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '" value="' + cfg[c.k] + '"></label>';
+    }).join('');
+    if (st.mode === 'real') html += '<label class="ctl" for="c-lag"><span class="ctl-head">Publication delay <b id="cv-lag">' + st.lagH + ' h</b></span><input type="range" id="c-lag" min="0" max="8" step="0.5" value="' + st.lagH + '"></label>';
+    html += '<label class="ctl" for="c-cad">New element set every <select id="c-cad">' + [4, 6, 8, 12].map(function (v) { return '<option value="' + v + '"' + (v === st.cadence ? ' selected' : '') + '>' + v + ' h</option>'; }).join('') + '</select></label>';
+    $('controls').innerHTML = html;
+    CTRL.forEach(function (c) { $('c-' + c.k).addEventListener('input', function (e) { st.over[c.k] = +e.target.value; $('cv-' + c.k).textContent = e.target.value + c.unit; refresh(false); }); });
+    $('c-cad').addEventListener('change', function (e) { st.cadence = +e.target.value; refresh(false); });
+    $('c-cad').disabled = st.mode !== 'recon';
+    if ($('c-lag')) $('c-lag').addEventListener('input', function (e) { st.lagH = +e.target.value; $('cv-lag').textContent = st.lagH + ' h'; refresh(false); });
+  }
+  function renderSource() {
+    var b = $('src-banner'), pl = $('src-pill');
+    $('ca-select').innerHTML = st.mode === 'tle' ? '' : caList().map(function (c, i) { return '<option value="' + i + '"' + (i === st.ca ? ' selected' : '') + '>' + c.label + ' (' + fmtT(c.t) + ')</option>'; }).join('');
+    if (st.mode === 'real') {
+      b.className = 'banner real'; b.innerHTML = '<b>Real tracking data.</b> Cosmos 2612 approaching ICEYE-X36, from ' + RD.sets[0] + ' and ' + RD.sets[1] + ' public element sets (Space-Track, May to October 2026). Alerts are timed to when each set was published, a median of ' + FN.pubLag.median + ' h after its epoch.';
+      pl.innerHTML = '<i style="background:var(--good)"></i>Real tracking data'; $('ca-select').disabled = false;
+    } else if (st.mode === 'recon') {
+      b.className = 'banner'; b.innerHTML = '<b>Reconstruction, not tracking data.</b> ' + esc(S.name) + '. The curve joins milestones published about the encounter with straight lines. Load real element sets below to replace it.';
+      pl.innerHTML = '<i style="background:var(--l2)"></i>Reconstruction';
+      $('ca-select').disabled = false;
+    } else {
+      b.className = 'banner real'; b.innerHTML = '<b>Element sets loaded.</b> ' + st.obs.length + ' observations computed with SGP4. Closest approach is the smallest computed separation.';
+      pl.innerHTML = '<i style="background:var(--good)"></i>Element sets'; $('ca-select').disabled = true;
+    }
+  }
+  function refresh(keepIdx) {
+    compute(); if (keepIdx === true) st.idx = st.ticks.length - 1;
+    renderSource(); renderTiles(); renderPlot(); renderNow(); renderLog(); renderChain();
+  }
+  function stop() { if (st.playing) { clearInterval(st.playing); st.playing = null; $('play').textContent = 'Play'; } }
+  $('play').addEventListener('click', function () {
+    if (st.playing) return stop();
+    if (st.idx >= st.ticks.length - 1) st.idx = 0;
+    $('play').textContent = 'Pause';
+    st.playing = setInterval(function () { st.idx = Math.min(st.ticks.length - 1, st.idx + Math.max(1, Math.round(st.ticks.length / 240))); renderNow(); if (st.idx >= st.ticks.length - 1) stop(); }, 60);
+  });
+  $('scrub').addEventListener('input', function (e) { stop(); st.idx = +e.target.value; renderNow(); });
+  $('reset').addEventListener('click', function () { st.over = {}; st.cadence = 6; st.lagH = 3.5; renderControls(); refresh(false); });
+  $('ca-select').addEventListener('change', function (e) { st.ca = +e.target.value; renderTiles(); renderPlot(); renderNow(); renderLog(); });
+
+  /* ---------- WARN: real element sets ---------- */
+  function readFile(inp) { return new Promise(function (res, rej) { var f = inp.files[0]; if (!f) return rej(new Error('Choose both files first.')); var r = new FileReader(); r.onload = function () { res(String(r.result)); }; r.onerror = function () { rej(new Error('Could not read ' + f.name)); }; r.readAsText(f); }); }
+  $('run-tle').addEventListener('click', function () {
+    var msg = $('tle-msg');
+    if (!OWN.tle || !window.satellite) { msg.textContent = 'The SGP4 library did not load. Check the network connection, or use the offline copy of this page.'; return; }
+    Promise.all([readFile($('f-chaser')), readFile($('f-target'))]).then(function (txt) {
+      var c = OWN.tle.parse(txt[0]), g = OWN.tle.parse(txt[1]);
+      if (!c.length || !g.length) throw new Error('No element sets found. Each file needs two-line element sets for one object.');
+      var obs = OWN.tle.observations(c, g);
+      if (obs.length < 2) throw new Error('The two histories do not overlap in time. Found ' + c.length + ' and ' + g.length + ' element sets.');
+      var min = obs.reduce(function (a, b) { return b.range_km < a.range_km ? b : a; });
+      st.mode = 'tle'; st.ca = 0; st.obs = obs; st.win = [obs[0].t, obs[obs.length - 1].t]; st.minT = min.t; st.idx = 1e9; stop();
+      renderControls(); refresh(true);
+      msg.textContent = 'Ran on ' + c.length + ' and ' + g.length + ' element sets. Smallest computed separation ' + fmtKm(min.range_km) + ' at ' + fmtT(min.t) + ' UTC.';
+    }).catch(function (e) { msg.textContent = e.message; });
+  });
+  $('back-recon').addEventListener('click', function () { st.mode = RD ? 'real' : 'recon'; st.ca = 0; st.idx = 1e9; $('tle-msg').textContent = ''; renderControls(); refresh(true); });
+
+  /* ---------- HARDEN ---------- */
+  $('steps').innerHTML = PB.STEPS.map(function (s) {
+    return '<div class="step"><div><span class="pill">' + pill(s.level) + '</span></div><div style="display:flex;flex-direction:column;gap:8px"><div><b>' + esc(s.trigger) + '</b></div><ul class="plain">' +
+      s.actions.map(function (a) { return '<li><span class="who">' + a.who + '</span> ' + esc(a.what) + ' <span class="note">Cost: ' + esc(a.cost.toLowerCase()) + '.</span></li>'; }).join('') + '</ul><div class="note">Not covered: ' + esc(s.doesNot) + '</div></div></div>';
+  }).join('');
+
+  /* ---------- RECOVER ---------- */
+  var PRESETS = [['Klaipėda port', 55.7, 21.1], ['Svalbard', 78.2, 15.6], ['Strait of Hormuz', 26.6, 56.3], ['Canary Islands', 28.3, -16.5], ['Custom', null, null]];
+  var rc = { lat: 55.7, lon: 21.1, lost: 'A2', reach: 350, off: 20 }, rcTimer = null;
+  $('r-preset').innerHTML = PRESETS.map(function (p, i) { return '<option value="' + i + '">' + p[0] + '</option>'; }).join('');
+  $('r-lost').innerHTML = RC.exampleFleet().map(function (s) { return '<option value="' + s.id + '"' + (s.id === rc.lost ? ' selected' : '') + '>' + s.id + ' (plane ' + s.plane + ')</option>'; }).join('');
+  function syncRc() { $('r-lat').value = rc.lat; $('r-lon').value = rc.lon; $('r-reach').value = rc.reach; $('r-reach-v').textContent = rc.reach + ' km'; }
+  function renderRecover() {
+    var p = RC.plan({ fleet: RC.exampleFleet(rc.reach), spares: RC.exampleSpares(), bridge: RC.sentinel1(), target: { lat: rc.lat, lon: rc.lon }, lostId: rc.lost, days: 14, phasingDaKm: rc.off });
+    var rows = [['Full fleet', 'baseline'], ['After the loss', 'degraded'], ['Loss, Sentinel-1 bridge', 'bridged'], ['Loss, survivors re-phased', 'rephased'], ['Re-phased, Sentinel-1 bridge', 'rephasedBridged']];
+    function gap(k) { return p[k].maxGapH.toFixed(1); }
+    var tiles = [
+      { k: 'Longest gap, full fleet', v: gap('baseline'), u: 'h', d: p.baseline.passes + ' passes in 14 days', c: 'var(--l0)' },
+      { k: 'Longest gap after the loss', v: gap('degraded'), u: 'h', d: p.degraded.passes + ' passes in 14 days', c: 'var(--l4)' },
+      { k: 'With the Sentinel-1 bridge', v: gap('bridged'), u: 'h', d: 'Available at once; coarser imagery', c: 'var(--series2)' },
+      { k: 'Spare fills the slot', v: p.spare ? p.spare.days.toFixed(1) : 'none', u: p.spare ? 'days' : '', d: p.spare ? p.spare.dvMs.toFixed(1) + ' m/s; restores the full-fleet figures' : 'No on-orbit spare in plane ' + rc.lost.charAt(0), c: 'var(--good)' }
+    ];
+    $('rec-tiles').innerHTML = tiles.map(function (x) { return '<div class="tile" style="border-top-color:' + x.c + '"><span class="k">' + x.k + '</span><span class="v">' + x.v + '<small>' + x.u + '</small></span><span class="d">' + x.d + '</span></div>'; }).join('');
+    $('rec-table').querySelector('tbody').innerHTML = rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td class="num">' + p[r[1]].passes + '</td><td class="num">' + p[r[1]].maxGapH.toFixed(1) + ' h</td><td class="num">' + p[r[1]].meanGapH.toFixed(1) + ' h</td></tr>'; }).join('');
+    var better = p.rephased.maxGapH < p.degraded.maxGapH - 0.05;
+    var plan = [
+      'Now: task the ' + (p.degraded.passes) + ' remaining passes and add Sentinel-1 acquisitions over the target. Longest gap goes from ' + gap('degraded') + ' h to ' + gap('bridged') + ' h.',
+      p.moves.length ? 'Re-phase the survivors in the plane: ' + p.moves.map(function (m) { return m.id + ' by ' + (m.shiftDeg >= 0 ? '+' : '') + m.shiftDeg.toFixed(0) + ' deg'; }).join(', ') + '. Takes ' + p.rephaseDays.toFixed(1) + ' days and ' + p.rephaseDvMsPerSat.toFixed(1) + ' m/s each. ' + (better ? 'Longest gap falls to ' + gap('rephased') + ' h.' : 'For this target it does not shorten the longest gap, so it is not worth the fuel.') : 'No other satellite shares the plane, so there is nothing to re-phase.',
+      p.spare ? 'Move spare ' + p.spare.id + ' ' + Math.abs(p.spare.angleDeg).toFixed(0) + ' deg along the orbit into the empty slot: ' + p.spare.days.toFixed(1) + ' days, ' + p.spare.dvMs.toFixed(1) + ' m/s.' : 'No on-orbit spare in this plane. A new satellite takes 9 months or more, so the bridge carries the gap until then.'
+    ];
+    $('rec-plan').innerHTML = plan.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+    $('rec-hash').textContent = p.planHash;
+    // strip plot
+    var W = 1000, rh = 46, lpad = 190, rpad = 20, top = 10, show = [['Full fleet', p.baseline], ['After the loss', p.degraded], ['Loss, Sentinel-1 bridge', p.bridged], ['Re-phased, Sentinel-1 bridge', p.rephasedBridged]];
+    var Hh = top + show.length * rh + 30, s = ['<svg viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Pass times over the target for four options">'];
+    function X(t) { return lpad + t / (14 * 86400) * (W - lpad - rpad); }
+    for (var d = 0; d <= 14; d += 2) { s.push('<line x1="' + X(d * 86400) + '" x2="' + X(d * 86400) + '" y1="' + top + '" y2="' + (Hh - 26) + '" stroke="var(--grid)"/>'); s.push('<text x="' + X(d * 86400) + '" y="' + (Hh - 8) + '" text-anchor="middle" font-size="12" fill="var(--ink2)">day ' + d + '</text>'); }
+    show.forEach(function (row, i) {
+      var y = top + i * rh + rh / 2, ev = row[1].events, times = [0].concat(ev.map(function (e) { return e.t; })).concat([14 * 86400]), mi = 1;
+      for (var j = 1; j < times.length; j++) if (times[j] - times[j - 1] > times[mi] - times[mi - 1]) mi = j;
+      s.push('<text x="' + (lpad - 12) + '" y="' + (y + 4) + '" text-anchor="end" font-size="13" fill="var(--ink)">' + row[0] + '</text>');
+      s.push('<rect x="' + X(times[mi - 1]) + '" y="' + (y - 12) + '" width="' + (X(times[mi]) - X(times[mi - 1])) + '" height="24" fill="var(--l4)" opacity="0.2"><title>Longest gap ' + row[1].maxGapH.toFixed(1) + ' h</title></rect>');
+      ev.forEach(function (e) { var own = e.sat.indexOf('S1') !== 0; s.push('<rect class="pass" data-s="' + e.sat + '" data-t="' + e.t + '" x="' + (X(e.t) - 1.2).toFixed(1) + '" y="' + (own ? y - 10 : y - 6) + '" width="2.4" height="' + (own ? 20 : 12) + '" fill="' + (own ? 'var(--series1)' : 'var(--series2)') + '"/>'); });
+    });
+    s.push('</svg>'); $('rec-plot').innerHTML = s.join('');
+    $('rec-legend').innerHTML = '<span><i class="dot" style="background:var(--series1);width:4px;height:14px;border-radius:0"></i>Pass by the operator\'s fleet</span><span><i class="dot" style="background:var(--series2);width:4px;height:9px;border-radius:0"></i>Sentinel-1 overhead</span><span><i class="box" style="background:var(--l4)"></i>Longest gap</span>';
+    Array.prototype.forEach.call($('rec-plot').querySelectorAll('.pass'), function (el) {
+      el.addEventListener('mousemove', function (e) { var t = +el.getAttribute('data-t'); showTip(e, el.getAttribute('data-s') + '<br>day ' + Math.floor(t / 86400) + ', ' + p2(Math.floor(t % 86400 / 3600)) + ':' + p2(Math.floor(t % 3600 / 60))); });
+      el.addEventListener('mouseleave', hideTip);
+    });
+  }
+  function queueRecover() { clearTimeout(rcTimer); rcTimer = setTimeout(renderRecover, 120); }
+  $('r-preset').addEventListener('change', function (e) { var p = PRESETS[+e.target.value]; if (p[1] != null) { rc.lat = p[1]; rc.lon = p[2]; syncRc(); queueRecover(); } });
+  ['r-lat', 'r-lon'].forEach(function (id) { $(id).addEventListener('change', function () { var la = +$('r-lat').value, lo = +$('r-lon').value; if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 85 && Math.abs(lo) <= 180) { rc.lat = la; rc.lon = lo; $('r-preset').value = PRESETS.length - 1; queueRecover(); } }); });
+  $('r-lost').addEventListener('change', function (e) { rc.lost = e.target.value; queueRecover(); });
+  $('r-reach').addEventListener('input', function (e) { rc.reach = +e.target.value; $('r-reach-v').textContent = rc.reach + ' km'; queueRecover(); });
+  $('r-off').addEventListener('change', function (e) { rc.off = +e.target.value; queueRecover(); });
+
+  /* ---------- PROVE ---------- */
+  function renderChain() {
+    var v = EV.verify(st.chainView);
+    $('chain-status').innerHTML = v.ok ? '<span class="ok">Intact</span> <span class="note">' + v.count + ' records, last hash ' + v.head.slice(0, 16) + '…</span>' : '<span class="fail">Broken</span> <span class="note">' + esc(v.why) + '</span>';
+    $('chain').querySelector('tbody').innerHTML = st.chainView.map(function (r, i) {
+      var what = r.type === 'RUN' ? 'Run started with the thresholds in force' : esc(r.payload.from + ' to ' + r.payload.to) + (r.payload.range_km != null ? ', separation ' + fmtKm(r.payload.range_km) : '');
+      var bad = !v.ok && v.at === i + 1;
+      return '<tr><td class="num">' + r.seq + '</td><td class="mono">' + fmtT(r.t) + '</td><td>' + what + (bad ? ' <span class="fail">altered</span>' : '') + '</td><td class="mono">' + r.hash.slice(0, 20) + '…</td></tr>';
+    }).join('');
+  }
+  $('tamper').addEventListener('click', function () { var r = st.chainView[2]; if (!r) return; if (r.payload && r.payload.range_km != null) r.payload.range_km = 9999; else r.t += 1; renderChain(); });
+  $('restore').addEventListener('click', function () { st.chainView = JSON.parse(JSON.stringify(st.chain)); renderChain(); });
+  $('copy-chain').addEventListener('click', function () {
+    var txt = JSON.stringify(st.chainView, null, 1), m = $('copy-msg');
+    try { navigator.clipboard.writeText(txt).then(function () { m.textContent = 'Copied.'; }, function () { m.textContent = 'Copy was blocked by the browser.'; }); } catch (e) { m.textContent = 'Copy was blocked by the browser.'; }
+  });
+
+  /* ---------- TONIGHT and EVIDENCE ---------- */
+  function renderFindings() {
+    if (!FN) return;
+    var T = FN.tonight, n = function (x) { return x.toLocaleString('en-US'); };
+    $('tn-banner').innerHTML = '<b>Live run on the public catalogue, as of ' + FN.asOf + '.</b> Every payload in low orbit was checked against every other for one condition: a satellite from a different launch and a different country holding the same orbit within 1,000 km.';
+    var tl = [
+      { k: 'Payloads checked', v: n(T.payloads), d: n(T.comparisons) + ' pairs compared', c: 'var(--l0)' },
+      { k: 'Parked next to a foreign satellite', v: String(T.flagged.length), d: 'After setting aside ' + T.docked + ' pairs that are the space station and vehicles docked to it', c: 'var(--l2)' },
+      { k: 'On the watchlist', v: String(T.watch.length), d: 'Same orbit plane, not yet parked', c: 'var(--l1)' }
+    ];
+    $('tn-tiles').innerHTML = tl.map(function (x) { return '<div class="tile" style="border-top-color:' + x.c + '"><span class="k">' + x.k + '</span><span class="v">' + x.v + '</span><span class="d">' + x.d + '</span></div>'; }).join('');
+    $('tn-flagged').innerHTML = T.flagged.map(function (f) {
+      return '<div class="step"><div><span class="pill">' + pill(f.level) + '</span></div><div style="display:flex;flex-direction:column;gap:8px"><div><b>' + esc(f.target) + '</b> <span class="muted">(' + esc(f.targetOwner) + ')</span></div><div>' + esc(f.other) + ' <span class="muted">(' + esc(f.otherOwner) + ')</span> is ' + n(f.along) + ' km ' + f.side + ' in the same orbit: plane angle ' + f.plane.toFixed(3) + ' deg, altitude offset ' + (f.da >= 0 ? '+' : '') + f.da.toFixed(2) + ' km.</div><div class="note">' + esc(f.note) + '</div></div></div>';
+    }).join('');
+    $('tn-watch').querySelector('tbody').innerHTML = T.watch.map(function (w) { return '<tr><td>' + w.target + '</td><td>' + w.other + '</td><td class="num">' + w.plane.toFixed(3) + ' deg</td><td class="num">+' + w.da.toFixed(2) + ' km</td><td class="num">' + n(w.along) + ' km</td><td class="num">' + w.rate + ' km/day</td><td>' + esc(w.note) + '</td></tr>'; }).join('');
+    $('ev-events').querySelector('tbody').innerHTML = FN.events.map(function (e) { return '<tr><td>' + e.name + '</td><td>' + e.who + '</td><td class="mono">' + e.alert + '</td><td class="mono">' + e.arrive + '</td><td class="num">' + (e.lead >= 1 ? e.lead.toFixed(1) + ' days' : Math.round(e.lead * 24) + ' hours') + '</td></tr>'; }).join('');
+    var q = FN.quiet;
+    $('ev-quiet').innerHTML = ['<b>' + q.neighbours + ' other objects</b> near ICEYE-X36\'s orbit plane, about ' + n(q.sets) + ' element sets over ' + q.months + ' months: <b>' + q.alerts + ' alerts</b> above Watch.',
+      'Of the ' + q.siblings + ' satellites launched together in April 2026, only the one that later approached raised an alert.',
+      'Across the whole catalogue tonight the Parked condition picks out ' + T.flagged.length + ' pairs in ' + n(T.payloads) + ' payloads. One of them looks benign, so this is a prompt to look, not a verdict.'].map(function (x) { return '<li>' + x + '</li>'; }).join('');
+    $('ev-public').querySelector('tbody').innerHTML = FN.publicWarnings.map(function (p) { return '<tr><td class="mono">' + (p.ours ? fmtT(p.t) : fmtD(p.t)) + '</td><td>' + (p.ours ? '<b>' + p.who + '</b>' : p.who) + '</td></tr>'; }).join('');
+    var r = FN.ruler;
+    $('ev-ruler').innerHTML = 'The public catalogue was compared with the Copernicus precise orbit of ' + r.sat + ' (' + r.n + ' points, ' + r.month + '), using the newest element set published at each moment. Median error <b>' + r.median + ' m</b>, 95th percentile <b>' + n(r.p95) + ' m</b>, worst ' + n(r.max) + ' m. Almost all of it is along the direction of travel (' + r.along + ' m RMS, against ' + r.radial + ' m radial and ' + r.cross + ' m cross-track).';
+  }
+
+  /* ---------- routing ---------- */
+  var VIEWS = ['tonight', 'warn', 'harden', 'recover', 'prove', 'evidence', 'limits'], recDone = false;
+  function route() {
+    var h = (location.hash || (FN ? '#tonight' : '#warn')).slice(1); if (VIEWS.indexOf(h) < 0) h = FN ? 'tonight' : 'warn';
+    VIEWS.forEach(function (v) { $('v-' + v).classList.toggle('on', v === h); });
+    Array.prototype.forEach.call(document.querySelectorAll('nav.tabs a'), function (a) { if (a.getAttribute('href') === '#' + h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (h === 'recover' && !recDone) { recDone = true; syncRc(); renderRecover(); }
+  }
+  window.addEventListener('hashchange', route);
+  st.idx = 1e9; renderControls(); refresh(true); renderFindings(); route();
+  window.__ow = { st: st, renderRecover: renderRecover };
+})();
+</script>
+</body>
+</html>

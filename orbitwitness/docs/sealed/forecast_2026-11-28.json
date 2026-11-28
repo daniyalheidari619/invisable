@@ -1,0 +1,41 @@
+{
+ "what": "OrbitWitness watchlist forecast, sealed before the event",
+ "catalogueRunAsOf": "27 Nov 2026, 23:17 UTC",
+ "source": "derived from the public catalogue; no element sets included",
+ "watch": [
+  {
+   "target": "ICEYE-X37",
+   "other": "Cosmos 2613",
+   "plane": 0.194,
+   "da": 3.41,
+   "along": 6567,
+   "rate": 476,
+   "note": "Drawing level around 11 December if nothing changes, 3.4 km higher."
+  },
+  {
+   "target": "ICEYE-X37",
+   "other": "Cosmos 2611",
+   "plane": 0.053,
+   "da": 1.32,
+   "along": 9943,
+   "rate": 181,
+   "note": "Drawing level in late January if nothing changes."
+  }
+ ],
+ "flagged": [
+  {
+   "target": "ICEYE-X36",
+   "other": "Cosmos 2612",
+   "plane_deg": 0.004,
+   "altitude_offset_km": -0.18,
+   "along_track_km": 623
+  },
+  {
+   "target": "Sentinel-2A",
+   "other": "Object B of launch 2026-178",
+   "plane_deg": 0.039,
+   "altitude_offset_km": 0.69,
+   "along_track_km": 191
+  }
+ ]
+}

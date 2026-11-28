@@ -29,8 +29,8 @@ Seven sections: **Tonight** (a run on the whole public catalogue, frozen at the 
 | Tonight | A real catalogue-wide run on 28 Nov 2026, stored in `data/findings.js`. Not yet a scheduled job |
 | Element-set path (SGP4) | Working code, run on real history |
 | Recovery model | Simplified geometry and an example six-satellite fleet |
-| Sentinel-1 bridge | Nominal orbit geometry in the app. `cli.js sentinel` queries the Copernicus catalogue but has not been run against the live service |
-| Evidence record | Hash chain only. No signature; replay clock, not Galileo time |
+| Sentinel-1 bridge | Nominal orbit geometry in the app. `cli.js sentinel` run against the live Copernicus catalogue on 28 Nov: 11 real passes over Klaipėda in 14 days, the same count the model adds (`data/sentinel1_klaipeda.json`) |
+| Evidence record | Hash chain only. No signature; replay clock, not Galileo time. The Cosmos 2613 watchlist forecast is sealed with an RFC 3161 timestamp (`docs/sealed/`) |
 | EU SST | Not connected. Public element sets stand in |
 
 ## Run it on real data
@@ -69,7 +69,7 @@ node build.js                                         # rebuild dist/ after chan
 | CO-LOCATED | Inside the radius on consecutive element sets for long enough | 20 km, ≥ 3 sets, ≥ 24 h |
 | CLOSE | At or under the tracking floor, or silence while near | 1 km; 24 h without a new element set |
 
-On real data, timed to when each element set was published, PARKED fired on 13 Oct 10:51 UTC, 3.1 days before the first element set inside 5 km, and APPROACH 18 hours before. Standard collision screening, a day before that arrival, predicted 386 km. See `REAL_DATA_FINDINGS.md` in the parent folder.
+On real data, timed to when each element set was published, PARKED fired on 13 Oct 10:59 UTC (exact publication stamps; `cli.js replay` on plain element-set files estimates publication as epoch + 3.5 h and prints 10:51), 3.1 days before the first element set inside 5 km, and APPROACH 18 hours before. Standard collision screening, a day before that arrival, predicted 386 km. See `REAL_DATA_FINDINGS.md` in the parent folder.
 
 ## Layout
 

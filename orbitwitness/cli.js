@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* OrbitWitness command line.
    node cli.js replay                                   run the ladder on the reconstructed encounter
-   node cli.js replay --chaser a.tle --target b.tle     run it on real element-set history (one object per file)
+   node cli.js replay --chaser a.tle --target b.tle     run it on real element-set history (one object per file; --publish-delay-h 3.5)
    node cli.js screen --target b.tle --catalogue c.tle  list objects sharing the target's orbit plane
    node cli.js recover --lost A2 --lat 55.7 --lon 21.1  coverage loss and recovery plan for the example fleet
    node cli.js fetch --catnr 59103 --out b.tle          download the current element set from CelesTrak
@@ -20,7 +20,11 @@ async function main() {
     if (opt('chaser') && opt('target')) {
       const T = require('./engine/tle.js');
       const c = T.parse(fs.readFileSync(opt('chaser'), 'utf8')), g = T.parse(fs.readFileSync(opt('target'), 'utf8'));
-      obs = T.observations(c, g); label = `element sets: ${c.length} for the other object, ${g.length} for yours`; end = obs.length ? obs[obs.length - 1].t : 0;
+      // Two-line element sets carry no publication stamp. Alerts are timed to when an operator could have had the data:
+      // epoch + the measured median publication delay (3.5 h in 2026, docs/REAL_DATA_FINDINGS.md). --publish-delay-h 0 gives epoch time.
+      const delayH = +opt('publish-delay-h', 3.5);
+      obs = T.observations(c, g); obs.forEach(o => { o.t += delayH * 3600e3; });
+      label = `element sets: ${c.length} for the other object, ${g.length} for yours\nclock: epoch + ${delayH} h estimated publication delay (exact stamps need Space-Track's CREATION_DATE)`; end = obs.length ? obs[obs.length - 1].t : 0;
     } else { obs = S.observations(+opt('cadence', 6)); label = S.provenance; end = S.window[1]; }
     if (!obs.length) throw new Error('No usable observations. Each file must hold element sets for one object, overlapping in time.');
     const r = L.run(obs, {}, { start: obs[0].t, end, stepMin: 60 });

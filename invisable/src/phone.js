@@ -59,10 +59,12 @@ async function tick() {
   const v = evaluate(), where = v.state === 'trusted' ? fixes.at(-1) : lastTrusted // report from the last trusted position during an attack
   const moving = stillSeconds() === 0 && accel.length > 20
   if (simLoss) v.cause = 'SIMULATED signal loss: demo button, not a real outage' // this text goes into the proof
-  document.body.className = v.state; $('dot').textContent = (simLoss ? 'SIMULATED · ' : '') + TEXT[v.state]
+  // one bad reading is not proof (an overpass does that too), but show it at once: amber "checking" until three in a row confirm it
+  const lf = fixes.at(-1), early = v.state === 'trusted' && (failures >= 1 || (goodAccuracy != null && lf.accuracyM > Math.max(30, goodAccuracy * 3)) || (lf.alt == null && fixes.some(f => f.alt != null)))
+  document.body.className = early ? 'uncertain' : v.state; $('dot').textContent = (simLoss ? 'SIMULATED · ' : '') + (early ? 'Checking signal…' : TEXT[v.state])
   if (v.state === 'trusted') attribution = null
   // the sentence that matters to the person holding the phone: is it me, or everyone here?
-  $('light').textContent = v.state === 'trusted' ? 'Position and time check out.'
+  $('light').textContent = early ? 'Signal got worse. Confirming before raising an alarm.' : v.state === 'trusted' ? 'Position and time check out.'
     : attribution?.verdict === 'regional' ? `It’s not you. ${attribution.text}`
     : attribution?.verdict === 'local' ? `Only this device. ${attribution.text}`
     : `${v.cause}. Nobody else nearby to compare with yet.`
@@ -108,8 +110,8 @@ $('start').onclick = async () => {
     if (f.accuracyM < 50) goodAccuracy = goodAccuracy ? Math.min(goodAccuracy, f.accuracyM) : f.accuracyM
   }
   const poll = () => navigator.geolocation.getCurrentPosition(onFix, e => { failures++; geoError = e }, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 })
-  poll(); setInterval(poll, 3000)
-  setInterval(tick, 3000)
+  poll(); setInterval(poll, 2000) // 2 s: a confirmed loss (three readings) shows in about 6 s, still longer than a motorway overpass
+  setInterval(tick, 2000)
 }
 
 // Camera assist: only when the user taps it; detection runs on the phone, only equipment names are sent

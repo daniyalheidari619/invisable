@@ -3,11 +3,12 @@
 const SPOOF = ['cn0_uniform', 'doppler_range', 'clock_jump', 'impossible_jump', 'motion_mismatch', 'time_offset', 'alt_mismatch']
 const JAM = ['cn0_collapse', 'fix_lost', 'position_frozen']
 
+// RRT Challenge C wording: green = navigate as normal, amber = degraded but usable, red = stop / hand to a human.
 export const LIGHT = {
-  trusted: { light: 'green', text: 'Position and time trusted' },
-  uncertain: { light: 'amber', text: 'Degraded but usable: check with other sources' },
-  jammed: { light: 'red', text: 'Stop relying on satellite position: a human decides' },
-  spoofed: { light: 'red', text: 'Position or time is being faked: a human decides' },
+  trusted: { light: 'green', text: 'Navigate as normal — position and time trusted' },
+  uncertain: { light: 'amber', text: 'Degraded but usable — keep navigating, check other sources' },
+  jammed: { light: 'red', text: 'Stop or slow down — hand position decisions to a human' },
+  spoofed: { light: 'red', text: 'Position or time is faked — stop and hand to a human' },
 }
 
 export function verdict(results) {

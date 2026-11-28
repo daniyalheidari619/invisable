@@ -8,7 +8,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test \"engine/**/*.test.js\" \"server/**/*.test.js\"",
-    "server": "node server/index.js"
+    "server": "node server/index.js",
+    "demo": "node scripts/demo-outage.js",
+    "litpos": "node scripts/litpos.js",
+    "make:litpos-sample": "node scripts/make-litpos-sample.js"
   },
   "dependencies": {
     "cesium": "^1.147.0"

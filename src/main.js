@@ -8,7 +8,8 @@ const KAUNAS = { lon: 23.9120, lat: 54.8972 }
 setInterval(() => { document.getElementById('clock').textContent = new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC' }, 1000)
 const COLORS = { trusted: '#22b8dd', uncertain: '#ffd24a', jammed: '#ff4d55', spoofed: '#c03cff' }
 const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still', time_offset: 'satellite time off', band_jam: 'L1 jammed, L5/E5 clean' }
-const LABEL = { uncertain: 'Uncertain', jammed: 'GPS jamming', spoofed: 'GPS spoofing' }
+// RRT Challenge C ladder wording shown on each alert
+const LABEL = { uncertain: 'Degraded — switch to clean band', jammed: 'Jammed — stop or hand to a human', spoofed: 'Spoofed — stop or hand to a human' }
 
 const viewer = new Cesium.Viewer('globe', {
   baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
@@ -122,6 +123,26 @@ document.getElementById('make-cert').onclick = async () => {
     ${seg.map(x => `<span style="color:${x.verdict === 'verified' ? '#3ddc97' : '#ff4d55'}">■</span> ${x.from}–${x.to} ${x.verdict}${x.reasons?.length ? ` <span class="muted">(${x.reasons.join(', ')})</span>` : ''}`).join('<br>')}
     <br><span class="muted">Saved as trip-certificate.json (Ed25519 signature). Open <a href="/verify.html" target="_blank">Verify</a> and drop the file in: valid. Change one character: invalid.</span></div>`
 }
+
+// Guided 5-step pitch demo: drives the existing controls, captions each step, ends on the optical backbone.
+const cap = document.getElementById('demo-caption')
+const wait = ms => new Promise(r => setTimeout(r, ms))
+const click = id => document.getElementById(id)?.click()
+async function guidedDemo() {
+  const btn = document.getElementById('guided'); btn.disabled = true
+  const steps = [
+    { t: '1 / 5 · Real sky — every position is trusted (green)', run: () => setMode('real') },
+    { t: '2 / 5 · A hidden jammer appears — inVisable locates the region', run: () => { setMode('sim'); click('sim-jam') } },
+    { t: '3 / 5 · A spoofing campaign — many phones pushed to one fake point', run: () => click('sim-spoof') },
+    { t: '4 / 5 · Sign tamper-proof evidence — trip certificate + STIX 2.1 bundle', run: () => click('make-cert') },
+    { t: '5 / 5 · Deliver the proof over light — opening the optical backbone', run: () => window.open('/optical.html?jam=1', '_blank') },
+  ]
+  cap.hidden = false
+  for (const s of steps) { cap.textContent = s.t; try { s.run() } catch (e) { console.warn(e) } await wait(s === steps.at(-1) ? 1200 : 3800) }
+  cap.textContent = 'Demo complete — a position and time you can prove, even while the sky is lying.'
+  await wait(4000); cap.hidden = true; btn.disabled = false
+}
+document.getElementById('guided').onclick = guidedDemo
 
 // Module 6: check an Android GnssLogger recording second by second
 import { parseGnssLogger } from '../engine/gnsslogger.js'

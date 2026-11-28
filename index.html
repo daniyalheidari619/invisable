@@ -8,10 +8,13 @@
 </head>
 <body>
   <div id="globe"></div>
-  <header id="bar"><b class="logo">in<span>V</span>isable</b><span class="sep"></span><span class="tag">GNSS TRUST MAP</span>
+  <header id="bar"><b class="logo">in<span>V</span>isable</b><span class="sep"></span><span class="tag">DETECT · SWITCH · CONTINUE</span>
     <span id="status">loading…</span><span class="grow"></span>
+    <a class="tag link" href="/optical.html" target="_blank" title="Deliver the proof over light, not jammable radio">Optical backbone →</a>
     <span class="toggle"><button id="mode-real" class="on">Real data</button><button id="mode-sim">Simulation</button></span>
+    <button id="guided" title="Run the 5-step pitch demo">▶ Guided demo</button>
     <span id="clock" class="mono"></span></header>
+  <div id="demo-caption" hidden></div>
   <aside id="panel">
     <section><h3>Alerts</h3>
       <div id="alerts"><p class="muted">No attacks detected.</p></div>
@@ -24,9 +27,10 @@
     <section><h3>Threat intel &amp; evidence</h3>
       <a href="/api/stix" download>STIX 2.1 bundle (real incidents)</a> · <a href="/verify.html" target="_blank">Verify a certificate</a><br>
       <button id="make-cert">Demo trip certificate</button><div id="cert-out"></div></section>
-    <section><h3>Check a recording</h3>
+    <section><h3>Every receiver a sensor — check a recording</h3>
       <input type="file" id="log" accept=".txt,.log,.csv" /> <button id="demo-log">Demo recording</button>
       <div id="analysis"></div></section>
+    <p class="muted small">A position and time you can prove — even while the sky is lying. Green: navigate · Amber: degraded, still usable · Red: stop or hand to a human.</p>
     <p class="muted small">Simulated data is labelled SIMULATED. Phones join at <code>/phone.html</code>.</p>
   </aside>
   <div id="legend"><span><i style="background:#22b8dd"></i>trusted</span><span><i style="background:#ffd24a"></i>uncertain</span>

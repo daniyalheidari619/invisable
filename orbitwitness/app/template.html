@@ -664,6 +664,14 @@ details summary { cursor: pointer; font-weight: 600; }
       ox.putImageData(img, 0, 0); return off;
     }
     var pair = FN.tonight.flagged[0], live = { level: pair.level, along: (pair.side === 'behind' ? -1 : 1) * pair.along, when: 'Catalogue run · ' + FN.asOf }, cur = live;
+    // live: current public element sets (CelesTrak direct, else our server's relay), separation recomputed every second; without a network the snapshot above stays
+    var sets = null, IDS = [68762, 59103];
+    function ok(r) { if (!r.ok) throw 0; return r.text(); }
+    function pull() { if (typeof fetch !== 'function') return; Promise.all(IDS.map(function (id) { return fetch('https://celestrak.org/NORAD/elements/gp.php?CATNR=' + id + '&FORMAT=TLE').then(ok).catch(function () { return fetch('/api/tle?catnr=' + id).then(ok); }); }))
+      .then(function (tx) { var c = OWN.tle.parse(tx[0]).pop(), g = OWN.tle.parse(tx[1]).pop(), now = Date.now(); if (!c || !g) return; var o = OWN.tle.relative(c, g, now); if (!o) return; sets = { c: c, g: g }; tick(); })   // the alert level needs days of history, so it stays the one from the last full catalogue run.catch(function () {}); }
+    function tick() { if (!sets) return; var now = Date.now(), o = OWN.tle.relative(sets.c, sets.g, now), d = new Date(now); if (!o) return; live.along = o.along_km; live.range = o.range_km;
+      live.when = 'LIVE · ' + fmtT(now) + ':' + ('0' + d.getUTCSeconds()).slice(-2) + ' UTC · element sets of ' + fmtT(Math.min(sets.c.t, sets.g.t)) + ' (CelesTrak)'; }
+    pull(); setInterval(pull, 30 * 60e3); setInterval(tick, 1000);
     // replay: the ladder run on the real series, one tick an hour
     var rep = null, ri = 0, playing = false;
     if (RD) { var ob = RD.obs.map(function (o) { return { t: o[0] + 3.5 * H, range_km: o[1], along_km: o[2], da_km: o[3], plane_deg: o[4] }; });
@@ -748,7 +756,7 @@ details summary { cursor: pointer; font-weight: 600; }
           ['TRACK   ' + pair.other.toUpperCase() + ' > ' + pair.target.toUpperCase(), 'ALT     ' + ALT + ' KM', 'INC     97.86 DEG', 'SEP     ' + fmtKm(cur.range != null ? cur.range : Math.abs(cur.along)).toUpperCase(), 'STATUS  ' + L.LEVELS[cur.level] + ' · FLAGGED, NOT ATTRIBUTED'].forEach(function (t, n) { cx.fillText(t, 22, 84 + n * 14); }); }
       })();
       $('g-level').innerHTML = pill(cur.level);
-      $('g-sep').textContent = cur.range != null && cur.range < 20 ? fmtKm(cur.range) : Math.abs(Math.round(cur.along)).toLocaleString() + ' km ' + (cur.along < 0 ? 'behind' : 'ahead');
+      $('g-sep').textContent = cur.range != null && cur.range < 20 ? fmtKm(cur.range) : (cur === live && sets ? Math.abs(cur.along).toFixed(1) : Math.abs(Math.round(cur.along)).toLocaleString()) + ' km ' + (cur.along < 0 ? 'behind' : 'ahead');
       $('g-when').textContent = cur.t ? fmtT(cur.t) + ' UTC · replay of real tracking data' : cur.when;
     }
     function frame(ts) { var dt = Math.min(100, ts - last); last = ts;

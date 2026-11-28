@@ -41,7 +41,10 @@ console.log(`ledger: ${ledger.entries.length} entries, ${ledger.intact ? 'intact
 // Real aircraft (OpenSky state vectors, CSV kept out of git in data/raw/). Analysed once at start.
 const aircraftFile = process.env.OPENSKY_CSV || (existsSync('data/raw') && readdirSync('data/raw').filter(f => /^opensky.*\.csv$/.test(f)).map(f => join('data/raw', f))[0])
 const withEstimates = (file, rows) => { const a = analyseAircraft(rows); return { file, aircraft: a, estimates: locateSourcesFromAircraft(a) } }
-const aircraft = aircraftFile ? withEstimates(aircraftFile.split('/').pop(), parseCsv(readFileSync(aircraftFile, 'utf8'))) : null
+// Without the recording, serve the committed summary of it (verdict and last position per aircraft, made by the same code; the raw file stays out of git)
+const AIRCRAFT_SUMMARY = new URL('./aircraft-2026-11-10.json', import.meta.url)
+const aircraft = aircraftFile ? withEstimates(aircraftFile.split('/').pop(), parseCsv(readFileSync(aircraftFile, 'utf8')))
+  : existsSync(AIRCRAFT_SUMMARY) ? JSON.parse(readFileSync(AIRCRAFT_SUMMARY, 'utf8')) : null
 // Live OpenSky feed over the Baltic. Anonymous access = 400 credits/day and this box costs 3, so fetch at most every 5 min.
 // OpenSky blocks most cloud servers: run the server on a laptop for the live feed.
 // shortcut: anonymous only; add an OpenSky account (OAuth client) for 1-minute updates

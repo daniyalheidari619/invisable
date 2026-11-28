@@ -12,6 +12,8 @@ const TEXT = { trusted: 'You’re trusted', uncertain: 'Check needed', jammed: '
 const history = [] // what happened on this phone, for the proof: [{ state, from, cause, attr }]
 let attribution = null
 const outbox = [], showCamAlways = new URLSearchParams(location.search).has('camera')
+// phone.html?demo adds a labelled stage fallback: pretend the signal is lost. Its reports go to the simulation layer only, never to real data.
+const demo = new URLSearchParams(location.search).has('demo'); let simLoss = false
 let seen = [], stopCam = null // signed reports waiting for the network (RRT: "assume the network is down")
 
 let sent = '', geoError = null
@@ -40,7 +42,7 @@ function evaluate() {
   const lost = failures >= 2 && lostFor > 10
   const gone = satellitesLost(fixes, goodAccuracy)
   const results = [
-    { id: 'fix_lost', fired: lost || gone.fired, detail: lost ? `no position for ${Math.round(lostFor)} s` : gone.detail },
+    { id: 'fix_lost', fired: simLoss || lost || gone.fired, detail: simLoss ? 'SIMULATED signal loss (demo button)' : lost ? `no position for ${Math.round(lostFor)} s` : gone.detail },
     impossibleJump(fixes), motionMismatch(fixes, stillSeconds()),
   ]
   return verdict(results)
@@ -56,10 +58,13 @@ async function tick() {
   }
   const v = evaluate(), where = v.state === 'trusted' ? fixes.at(-1) : lastTrusted // report from the last trusted position during an attack
   const moving = stillSeconds() === 0 && accel.length > 20
-  document.body.className = v.state; $('dot').textContent = TEXT[v.state]
+  if (simLoss) v.cause = 'SIMULATED signal loss: demo button, not a real outage' // this text goes into the proof
+  // one bad reading is not proof (an overpass does that too), but show it at once: amber "checking" until three in a row confirm it
+  const lf = fixes.at(-1), early = v.state === 'trusted' && (failures >= 1 || (goodAccuracy != null && lf.accuracyM > Math.max(30, goodAccuracy * 3)) || (lf.alt == null && fixes.some(f => f.alt != null)))
+  document.body.className = early ? 'uncertain' : v.state; $('dot').textContent = (simLoss ? 'SIMULATED · ' : '') + (early ? 'Checking signal…' : TEXT[v.state])
   if (v.state === 'trusted') attribution = null
   // the sentence that matters to the person holding the phone: is it me, or everyone here?
-  $('light').textContent = v.state === 'trusted' ? 'Position and time check out.'
+  $('light').textContent = early ? 'Signal got worse. Confirming before raising an alarm.' : v.state === 'trusted' ? 'Position and time check out.'
     : attribution?.verdict === 'regional' ? `It’s not you. ${attribution.text}`
     : attribution?.verdict === 'local' ? `Only this device. ${attribution.text}`
     : `${v.cause}. Nobody else nearby to compare with yet.`
@@ -75,6 +80,8 @@ async function tick() {
   if (v.state === 'trusted' && fixes.at(-1)) lastTrusted = fixes.at(-1)
   if (!where) return
   $('cam-btn').hidden = !(showCamAlways || v.state !== 'trusted' || stopCam)
+  if (simLoss) { fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: `SIMULATED-PHONE-${key.device.slice(0, 6)}`,
+    lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, simulated: true }) }).catch(() => {}); $('queue').textContent = 'SIMULATED report: simulation layer only'; return }
   outbox.push(await signReport({ lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, vehicle, moving, seen,
     fake: v.fired.includes('impossible_jump') ? { lat: fixes.at(-1).lat, lon: fixes.at(-1).lon } : null, t: Date.now(), seq: ++seq }, key))
   if (outbox.length > 600) outbox.shift() // ≈30 min of reports; the server drops older ones anyway
@@ -84,6 +91,7 @@ async function tick() {
 $('start').onclick = async () => {
   $('start').remove()
   key = await newDeviceKey()
+  if (demo) { $('sim-loss').hidden = false; $('sim-loss').onclick = () => { simLoss = !simLoss; $('sim-loss').textContent = simLoss ? 'End simulated signal loss' : 'Simulate signal loss'; tick() } }
   // keep the screen on: a locked phone stops the page, and the test (phone shut in a box) would silently end
   const keepAwake = () => navigator.wakeLock?.request('screen').catch(() => {})
   keepAwake(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake() })
@@ -102,8 +110,8 @@ $('start').onclick = async () => {
     if (f.accuracyM < 50) goodAccuracy = goodAccuracy ? Math.min(goodAccuracy, f.accuracyM) : f.accuracyM
   }
   const poll = () => navigator.geolocation.getCurrentPosition(onFix, e => { failures++; geoError = e }, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 })
-  poll(); setInterval(poll, 3000)
-  setInterval(tick, 3000)
+  poll(); setInterval(poll, 2000) // 2 s: a confirmed loss (three readings) shows in about 6 s, still longer than a motorway overpass
+  setInterval(tick, 2000)
 }
 
 // Camera assist: only when the user taps it; detection runs on the phone, only equipment names are sent

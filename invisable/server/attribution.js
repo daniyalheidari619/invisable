@@ -25,7 +25,8 @@ export function attribute({ device, lat, lon, net = null, simulated = false }, r
   const what = `independent device${near.length === 1 ? '' : 's'} within ${radiusM / 1000} km`
   if (hit * 2 >= near.length && hit >= 2 || dirty.length && hit * 2 >= near.length)
     return { verdict: 'regional', text: `Regional interference: ${hit} of ${near.length} other ${what} also affected.${stText}` }
-  if (near.length >= minOthers || clean.length)
+  // "this vehicle" needs witnesses: a clean station up to 30 km away cannot rule out a source between stations (team research, V3)
+  if (near.length >= minOthers)
     return { verdict: 'local', text: `Local to this vehicle: ${near.length - hit} of ${near.length} other ${what} were fine.${stText}` }
-  return { verdict: 'unknown', text: `Not enough independent devices nearby to tell (${near.length}).${stText}` }
+  return { verdict: 'unknown', text: `Not enough witnesses to tell: ${near.length} other independent device(s) within ${radiusM / 1000} km, ${minOthers} needed.${stText}` }
 }

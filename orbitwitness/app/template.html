@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitWitness</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: an operations console. One column, summary tiles first, then the plot, then detail. */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --ink: #14202b; --ink2: #5a6774; --line: #dde3e9; --grid: #e7ebef;
+  --accent: #0f5f93; --accent-soft: #e3eff7;
+  --l0: #98a4b0; --l1: #257de0; --l2: #fbb315; --l3: #f18a59; --l4: #dc3c3d; --l5: #8a1c1d;
+  --series1: #257de0; --series2: #f47230; --good: #0aac23; --bad: #dc3c3d;
+  --display: "Archivo", "Arial Narrow", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b1117; --surface: #141c25; --ink: #e9eef3; --ink2: #98a5b2; --line: #263340; --grid: #1f2a35;
+  --accent: #62aee6; --accent-soft: #162a3a; --l0: #6f7c89; --l1: #338ced; --l5: #b93a3b; --series1: #338ced; --series2: #e76624; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0b1117; --surface: #141c25; --ink: #e9eef3; --ink2: #98a5b2; --line: #263340; --grid: #1f2a35;
+  --accent: #62aee6; --accent-soft: #162a3a; --l0: #6f7c89; --l1: #338ced; --l5: #b93a3b; --series1: #338ced; --series2: #e76624; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 64px; display: flex; flex-direction: column; gap: 18px; }
+header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+h1 { font: 800 30px/1 var(--display); font-stretch: 112%; letter-spacing: -0.01em; margin: 0; }
+h1 small { display: block; font: 500 14px/1.4 var(--body); color: var(--ink2); margin-top: 6px; letter-spacing: 0; }
+h2 { font: 700 18px/1.2 var(--display); margin: 0; text-wrap: balance; }
+h3 { font: 600 13px/1.2 var(--body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink2); margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--ink2); }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+nav.tabs a { padding: 9px 14px; text-decoration: none; color: var(--ink2); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+nav.tabs a:hover { color: var(--ink); }
+nav.tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
+nav.tabs a span { font: 500 12px var(--mono); color: var(--ink2); margin-right: 6px; }
+section.view { display: none; flex-direction: column; gap: 18px; }
+section.view.on { display: flex; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.banner { border-left: 4px solid var(--l2); background: var(--surface); border-radius: 4px; padding: 10px 14px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.banner.real { border-left-color: var(--good); }
+.banner b { font-weight: 600; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; border-top: 4px solid var(--l0); display: flex; flex-direction: column; gap: 4px; }
+.tile .k { font: 600 12px/1.3 var(--body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink2); }
+.tile .v { font: 700 30px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tile .v small { font: 500 14px var(--body); color: var(--ink2); margin-left: 4px; }
+.tile .d { font-size: 13px; color: var(--ink2); }
+.row { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 820px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border-radius: 999px; font: 600 12px/1.6 var(--mono); border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+.pill i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.plot { width: 100%; overflow-x: auto; }
+.plot svg { display: block; width: 100%; min-width: 640px; height: auto; font-family: var(--body); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--ink2); }
+.legend i.dash { border-top-style: dashed; }
+.legend i.box { height: 10px; border: 0; background: var(--ink2); opacity: 0.18; }
+.legend i.dot { width: 7px; height: 7px; border: 0; border-radius: 50%; background: var(--ink2); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th { text-align: left; font: 600 12px/1.3 var(--body); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink2); padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+td.mono { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+dl.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+dl.facts dt { color: var(--ink2); }
+dl.facts dd { margin: 0; font-family: var(--mono); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+button, select, input[type="number"] { font: 500 14px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; }
+button { cursor: pointer; font-weight: 600; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] button.primary { color: #06121b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary { color: #06121b; } }
+button:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"] { accent-color: var(--accent); width: 100%; }
+label.ctl { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); min-width: 150px; flex: 1; }
+label.ctl b { color: var(--ink); font: 500 13px var(--mono); }
+.ctl-head { display: flex; justify-content: space-between; gap: 8px; }
+.step { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 18px; padding: 14px 0; border-top: 1px solid var(--grid); }
+.step:first-of-type { border-top: 0; }
+@media (max-width: 640px) { .step { grid-template-columns: minmax(0, 1fr); } }
+.who { font: 500 12px var(--mono); color: var(--ink2); display: inline-block; min-width: 118px; }
+.note { font-size: 13px; color: var(--ink2); }
+.hash { font: 400 12px var(--mono); word-break: break-all; }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font: 500 12px/1.5 var(--mono); padding: 6px 9px; border-radius: 5px; display: none; z-index: 5; max-width: 260px; }
+details summary { cursor: pointer; font-weight: 600; }
+.ok { color: var(--good); font-weight: 600; } .fail { color: var(--bad); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>OrbitWitness<small>Collision warnings assume nobody is steering. This watches for the ones who are.</small></h1>
+    <div class="row"><span class="pill" id="src-pill"><i style="background:var(--l2)"></i>Reconstruction</span></div>
+  </header>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#tonight">Tonight</a><a href="#warn"><span>1</span>Warn</a><a href="#harden"><span>2</span>Harden</a><a href="#recover"><span>3</span>Recover</a><a href="#prove"><span>4</span>Prove</a><a href="#evidence">Evidence</a><a href="#limits">Limits and data</a>
+  </nav>
+
+  <!-- ============ TONIGHT ============ -->
+  <section class="view" id="v-tonight">
+    <div class="banner real" id="tn-banner"></div>
+    <div class="tiles" id="tn-tiles"></div>
+    <div class="card"><h2>Flagged now</h2><div id="tn-flagged"></div></div>
+    <div class="card"><h2>On the watchlist, not yet parked</h2>
+      <div class="scroll"><table id="tn-watch"><thead><tr><th>Satellite</th><th>Other object</th><th class="num">Plane angle</th><th class="num">Altitude offset</th><th class="num">Along-track</th><th class="num">Closing</th><th>Outlook</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">Outlooks assume neither object manoeuvres. That assumption is what this tool exists to question, so read them as "no earlier than".</p>
+    </div>
+  </section>
+
+  <!-- ============ EVIDENCE ============ -->
+  <section class="view" id="v-evidence">
+    <div class="card"><h2>Four deliberate approaches, 2010 to 2026</h2>
+      <p>Every approach in low orbit we could find where both objects have public tracking history and came from different launches. Lead is from the first Parked or Approach alert to the first element set inside 5 km.</p>
+      <div class="scroll"><table id="ev-events"><thead><tr><th>Approach</th><th>By</th><th>First alert</th><th>Inside 5 km</th><th class="num">Warning</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">The 2013 case is a miss for early warning: the object arrived from a different altitude within hours of joining the plane. For 2010 and 2013 the catalogue's publication times are unreliable, so those rows use the orbit epoch.</p>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>How often it cries wolf</h2><ul class="plain" id="ev-quiet"></ul></div>
+      <div class="card"><h2>Who said what, and when</h2><div class="scroll"><table id="ev-public"><thead><tr><th>UTC</th><th>Source</th></tr></thead><tbody></tbody></table></div>
+        <p class="note">Dates for other sources are as reported in the press; times of day are approximate.</p></div>
+    </div>
+    <div class="card"><h2>Measured against Copernicus</h2>
+      <p id="ev-ruler"></p>
+      <p class="note">This is why the tracking floor is set at 1 km, and why a defended satellite should supply its own navigation-receiver orbit: for that satellite the error disappears, leaving only the other object's.</p>
+    </div>
+  </section>
+
+  <!-- ============ WARN ============ -->
+  <section class="view" id="v-warn">
+    <div class="banner" id="src-banner"></div>
+    <div class="tiles" id="warn-tiles"></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="plot-title">Separation between the two satellites</h2>
+        <label class="row note" for="ca-select">Closest approach per
+          <select id="ca-select"></select></label>
+      </div>
+      <div class="plot" id="plot"></div>
+      <div class="legend" id="plot-legend"></div>
+      <div class="row">
+        <button id="play" class="primary" type="button">Play</button>
+        <div style="flex:1; min-width:220px"><input type="range" id="scrub" min="0" max="1" value="1" aria-label="Replay time"></div>
+        <span class="pill" id="now-time"></span>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h2>At this moment</h2><span class="pill" id="now-level"></span></div>
+        <dl class="facts" id="now-facts"></dl>
+        <h3>Why</h3><ul class="plain" id="now-why"></ul>
+      </div>
+      <div class="card">
+        <h2>What the operator does now</h2>
+        <ul class="plain" id="now-actions"></ul>
+        <p class="note" id="now-doesnot"></p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Alert log</h2>
+      <div class="scroll"><table id="log"><thead><tr><th>UTC</th><th>Change</th><th>Reason</th><th class="num">Before closest approach</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2>Thresholds</h2><button id="reset" type="button">Reset</button></div>
+      <div class="row" id="controls"></div>
+      <p class="note">Every change re-runs the ladder in this page. The defaults come from the project's orbital analysis: 0.16 degrees of plane angle keeps cross-track distance near 19 km, and 1 km is the resolution floor of public element sets.</p>
+    </div>
+    <div class="card">
+      <h2>Run it on real element sets</h2>
+      <p>Load the element-set history for the other object and for your satellite, one text file each (two-line format). The page computes separation with SGP4 and runs the same ladder.</p>
+      <div class="row">
+        <label class="ctl">Other object <input type="file" id="f-chaser" accept=".txt,.tle,.3le,text/plain"></label>
+        <label class="ctl">Your satellite <input type="file" id="f-target" accept=".txt,.tle,.3le,text/plain"></label>
+        <button id="run-tle" class="primary" type="button">Run on these files</button>
+        <button id="back-recon" type="button">Back to the October 2026 data</button>
+      </div>
+      <p class="note" id="tle-msg"></p>
+    </div>
+  </section>
+
+  <!-- ============ HARDEN ============ -->
+  <section class="view" id="v-harden">
+    <div class="card">
+      <h2>One ladder, six levels</h2>
+      <p>Each level names a trigger the tracking data can show, the actions it sets off, and what it leaves unsolved. Every action uses commands and procedures an operator already has.</p>
+      <div id="steps"></div>
+    </div>
+  </section>
+
+  <!-- ============ RECOVER ============ -->
+  <section class="view" id="v-recover">
+    <div class="banner"><b>Planning model.</b> Circular orbits with nodal drift over a rotating Earth. A pass counts when the target lies within reach of the ground track. The Sentinel-1 rows use nominal orbit geometry, which shows when a satellite is overhead, not what it is scheduled to image.</div>
+    <div class="card">
+      <h2>Lose one satellite, then plan the recovery</h2>
+      <div class="row">
+        <label class="ctl">Target <select id="r-preset"></select></label>
+        <label class="ctl">Latitude <input type="number" id="r-lat" step="0.1" min="-85" max="85"></label>
+        <label class="ctl">Longitude <input type="number" id="r-lon" step="0.1" min="-180" max="180"></label>
+        <label class="ctl">Satellite lost <select id="r-lost"></select></label>
+        <label class="ctl"><span class="ctl-head">Reach either side of track <b id="r-reach-v"></b></span><input type="range" id="r-reach" min="150" max="500" step="25"></label>
+        <label class="ctl">Phasing altitude offset <select id="r-off"><option value="10">10 km</option><option value="20" selected>20 km</option><option value="50">50 km</option></select></label>
+      </div>
+    </div>
+    <div class="tiles" id="rec-tiles"></div>
+    <div class="card">
+      <h2>Passes over the target, 14 days</h2>
+      <div class="plot" id="rec-plot"></div>
+      <div class="legend" id="rec-legend"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Options compared</h2>
+        <div class="scroll"><table id="rec-table"><thead><tr><th>Option</th><th class="num">Passes</th><th class="num">Longest gap</th><th class="num">Mean gap</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2>The plan</h2>
+        <ul class="plain" id="rec-plan"></ul>
+        <h3>Plan hash</h3><div class="hash" id="rec-hash"></div>
+        <p class="note">The plan is computed only from the inputs above. Anyone with the same inputs gets the same hash, so a participant can refuse the plan but cannot quietly change it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PROVE ============ -->
+  <section class="view" id="v-prove">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2>Evidence record for this run</h2><span id="chain-status"></span></div>
+      <p>Each record carries the hash of the one before it. Editing, removing or reordering any record changes every later hash, so whoever holds the last hash can detect it.</p>
+      <div class="scroll"><table id="chain"><thead><tr><th class="num">#</th><th>UTC</th><th>Record</th><th>Hash</th></tr></thead><tbody></tbody></table></div>
+      <div class="row">
+        <button id="tamper" type="button">Alter record 3 and re-check</button>
+        <button id="restore" type="button">Restore</button>
+        <button id="copy-chain" type="button">Copy record as JSON</button>
+        <span class="note" id="copy-msg"></span>
+      </div>
+      <p class="note">Time stamps here come from the replay clock. In operation they should come from a station clock disciplined by Galileo with navigation-message authentication, and the last hash should go to a party outside the operator after every change.</p>
+    </div>
+  </section>
+
+  <!-- ============ LIMITS ============ -->
+  <section class="view" id="v-limits">
+    <div class="card">
+      <h2>What is real here and what is not</h2>
+      <div class="scroll"><table><thead><tr><th>Part</th><th>Status</th><th>What would make it real</th></tr></thead><tbody>
+        <tr><td>Ladder logic</td><td>Working code, 22 automated tests, run on four real approaches</td><td>More events, and an independent review of the thresholds</td></tr>
+        <tr><td>October 2026 replay</td><td>Real public tracking data, alerts timed to publication</td><td>Nothing; a reconstruction from published milestones is kept in the code for comparison</td></tr>
+        <tr><td>Tonight</td><td>A real run on the public catalogue, frozen at the time shown</td><td>A scheduled job that repeats it every few hours</td></tr>
+        <tr><td>Element-set path</td><td>Working code (SGP4), run on real history</td><td>Use of the defended satellite's own navigation-receiver orbit</td></tr>
+        <tr><td>Tracking source</td><td>Public element sets</td><td>EU SST tracking through its service portal</td></tr>
+        <tr><td>Recovery model</td><td>Simplified geometry, example fleet</td><td>The operator's real fleet and sensor limits</td></tr>
+        <tr><td>Sentinel-1 bridge</td><td>Nominal orbit geometry</td><td>Acquisitions from the Copernicus catalogue (the command-line tool has the query; it has not been run against the live service)</td></tr>
+        <tr><td>Evidence record</td><td>Working hash chain, no signature, replay clock</td><td>A signing key held outside the operator and Galileo-authenticated time</td></tr>
+      </tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Known limits</h2>
+      <ul class="plain">
+        <li>It warns and records. It does not stop an approach.</li>
+        <li>Under about 1 km, public element sets cannot separate two objects, and they cannot say which is which.</li>
+        <li>The watchlist is not an alarm. Satellites launched together share a plane for years.</li>
+        <li>Raising a level on silence will produce false alarms whenever the catalogue is late for ordinary reasons.</li>
+        <li>The hardening steps are procedures. If the ground segment is already compromised they can be bypassed; closing that needs independent hardware on the satellite.</li>
+        <li>Thresholds were set on the 2026 encounter and then run unchanged on three earlier ones. One of the four gave only hours of warning.</li>
+        <li>It cannot tell a deliberate approach from a satellite that shares an orbit for ordinary reasons. It flags both.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>EU space data in the design</h2>
+      <div class="scroll"><table><thead><tr><th>Asset</th><th>Job</th><th>In this build</th></tr></thead><tbody>
+        <tr><td>Copernicus precise orbits</td><td>The ruler: measures how wrong public tracking is, and gives the exact position of EU satellites being defended</td><td>Used to set the tracking floor (Evidence tab)</td></tr>
+        <tr><td>EU SST</td><td>Independent tracking of the other object</td><td>Stood in for by the US public catalogue</td></tr>
+        <tr><td>Galileo</td><td>Authenticated time for the evidence record; the defended satellite's own orbit</td><td>Not connected</td></tr>
+        <tr><td>Copernicus Sentinel-1</td><td>Bridging radar coverage after a loss</td><td>Nominal geometry in the page; catalogue query in the command-line tool</td></tr>
+      </tbody></table></div>
+    </div>
+  </section>
+</div>
+<div id="tip"></div>
+
+<!--__SATLIB__-->
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+(function () {
+  'use strict';
+  var OWN = window.OW, L = OWN.ladder, S = OWN.scenario, PB = OWN.playbook, EV = OWN.evidence, RC = OWN.recover;
+  var $ = function (id) { return document.getElementById(id); };
+  var H = 3600e3, DAY = 86400e3;
+  var LCOL = ['var(--l0)', 'var(--l1)', 'var(--l2)', 'var(--l3)', 'var(--l4)', 'var(--l5)'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtT(t) { var d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()); }
+  function fmtD(t) { var d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; }
+  function fmtKm(x) { if (x == null || !isFinite(x)) return 'not known'; return x >= 100 ? Math.round(x).toLocaleString('en-US') + ' km' : x >= 10 ? x.toFixed(1) + ' km' : x.toFixed(2) + ' km'; }
+  function fmtLead(h) { if (h == null) return 'did not fire'; var a = Math.abs(h); var s = a >= 48 ? (a / 24).toFixed(1) + ' days' : a.toFixed(1) + ' h'; return h >= 0 ? s + ' before' : s + ' after'; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function pill(level) { return '<i style="background:' + LCOL[level] + '"></i>' + L.LEVELS[level]; }
+  var tip = $('tip');
+  function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; var x = e.clientX + 14, y = e.clientY + 14; if (x + 270 > window.innerWidth) x = e.clientX - 274; tip.style.left = Math.max(4, x) + 'px'; tip.style.top = y + 'px'; }
+  function hideTip() { tip.style.display = 'none'; }
+
+  /* ---------- state ---------- */
+  var CTRL = [
+    { k: 'colocRadiusKm', label: 'Co-location radius', min: 5, max: 50, step: 1, unit: ' km' },
+    { k: 'colocMinSpanH', label: 'Persistence for CO-LOCATED', min: 6, max: 48, step: 1, unit: ' h' },
+    { k: 'darkH', label: 'Silence that counts as dark', min: 6, max: 36, step: 1, unit: ' h' },
+    { k: 'approachHorizonH', label: 'Arrival horizon for APPROACH', min: 12, max: 120, step: 6, unit: ' h' },
+    { k: 'parkedMaxAlongKm', label: 'Distance that counts as PARKED', min: 100, max: 2000, step: 50, unit: ' km' }
+  ];
+  var RD = OWN.real || null, FN = OWN.findings || null;
+  var st = { mode: RD ? 'real' : 'recon', lagH: 3.5, cadence: 6, over: {}, obs: null, curve: null, res: null, win: null, ca: 0, idx: 0, playing: null, chain: null, chainView: null };
+
+  function compute() {
+    if (st.mode === 'recon') { st.obs = S.observations(st.cadence); st.curve = S.curve(30); st.win = S.window.slice(); }
+    if (st.mode === 'real') { st.obs = RD.obs.map(function (o) { return { te: o[0], t: o[0] + st.lagH * H, range_km: o[1], along_km: o[2], da_km: o[3], plane_deg: o[4] }; }); st.win = RD.window.slice(); }
+    st.res = L.run(st.obs, st.over, { start: st.obs[0].t, end: st.win[1], stepMin: 60 });
+    st.ticks = st.res.ticks.filter(function (k) { return k.t >= st.win[0]; });
+    st.idx = Math.min(st.idx, st.ticks.length - 1);
+    st.chain = EV.fromLadder(st.res, { source: st.mode === 'recon' ? S.provenance : st.mode === 'real' ? 'Space-Track element sets, NORAD 68762 and 59103' : 'element sets loaded in the browser', timeSource: 'replay clock' });
+    st.chainView = JSON.parse(JSON.stringify(st.chain));
+  }
+  var REALCA = RD ? [{ label: 'First element set inside 5 km', t: RD.arrive[0] }, { label: 'Smallest tracked separation', t: RD.min[0] }, { label: 'Published closest approach', t: Date.UTC(2026, 9, 18, 6, 33) }] : [];
+  function caList() { return st.mode === 'real' ? REALCA : S.closestApproach; }
+  function caTime() { return st.mode === 'tle' ? st.minT : caList()[st.ca].t; }
+
+  /* ---------- WARN: tiles ---------- */
+  function renderTiles() {
+    var lt = L.leadTimes(st.res, caTime());
+    var alone = L.run(st.obs, Object.assign({}, st.over, { floorKm: 0, darkH: 1e9 }), { start: st.obs[0].t, end: st.win[1], stepMin: 60 });
+    var aloneLead = alone.firstReach[4] ? (caTime() - alone.firstReach[4].t) / H : null;
+    var tiles = [
+      { k: 'On the watchlist', lv: 1, h: lt.WATCH && lt.WATCH.leadH, d: lt.WATCH ? 'Shared your orbit plane since ' + fmtD(lt.WATCH.t) : 'Never shared your plane' },
+      { k: 'PARKED alert', lv: 2, h: lt.PARKED && lt.PARKED.leadH, d: lt.PARKED ? 'Fired ' + fmtT(lt.PARKED.t) + ' UTC' : '' },
+      { k: 'APPROACH alert', lv: 3, h: lt.APPROACH && lt.APPROACH.leadH, d: lt.APPROACH ? 'Fired ' + fmtT(lt.APPROACH.t) + ' UTC' : '' },
+      { k: 'Co-location rule on its own', lv: 4, h: aloneLead, d: alone.firstReach[4] ? 'Fired ' + fmtT(alone.firstReach[4].t) + ' UTC. This was the only rule in the first design.' : 'Never satisfied' }
+    ];
+    if (st.mode === 'real') tiles.push({ k: 'Collision forecast, a day before arrival', lv: 0, raw: Math.round(RD.blind[0][1]) + '<small>km</small>', d: 'What standard screening predicted for the moment the object arrived ' + RD.arrive[1].toFixed(1) + ' km away.' });
+    $('warn-tiles').innerHTML = tiles.map(function (x) {
+      var parts = fmtLead(x.h).split(' ');
+      var big = x.raw ? '<span class="v">' + x.raw + '</span>' : x.h == null ? '<span class="v">none</span>' : '<span class="v">' + parts[0] + '<small>' + parts.slice(1).join(' ') + '</small></span>';
+      return '<div class="tile" style="border-top-color:' + LCOL[x.lv] + '"><span class="k">' + x.k + '</span>' + big + '<span class="d">' + x.d + '</span></div>';
+    }).join('');
+  }
+
+  /* ---------- WARN: plot ---------- */
+  var G = { W: 1000, Ht: 400, l: 80, r: 168, t: 16, b: 70 };
+  function xOf(t) { return G.l + (t - st.win[0]) / (st.win[1] - st.win[0]) * (G.W - G.l - G.r); }
+  var YLO = 0.3, YMIN = Math.log10(YLO), YMAX = Math.log10(20000);
+  function yOf(km) { var v = Math.log10(Math.max(YLO, Math.min(20000, km))); return G.t + (YMAX - v) / (YMAX - YMIN) * (G.Ht - G.t - G.b); }
+  function renderPlot() {
+    var cfg = st.res.config, s = [], x0 = G.l, x1 = G.W - G.r, yb = G.Ht - G.b;
+    s.push('<svg viewBox="0 0 ' + G.W + ' ' + G.Ht + '" role="img" aria-label="Separation over time on a logarithmic scale, with the alert level underneath">');
+    YLO = st.mode === 'real' ? 0.005 : 0.3; YMIN = Math.log10(YLO);
+    (st.mode === 'real' ? [0.01, 0.1, 1, 10, 100, 1000, 10000] : [1, 10, 100, 1000, 10000]).forEach(function (v) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yOf(v) + '" y2="' + yOf(v) + '" stroke="var(--grid)"/>');
+      s.push('<text x="' + (x0 - 8) + '" y="' + (yOf(v) + 4) + '" text-anchor="end" font-size="12" fill="var(--ink2)">' + (v < 1 ? (v * 1000) + ' m' : v.toLocaleString('en-US') + ' km') + '</text>');
+    });
+    var span = st.win[1] - st.win[0], stepD = span > 40 * DAY ? 14 : span > 16 * DAY ? 4 : span > 6 * DAY ? 2 : 1;
+    var d0 = Math.ceil(st.win[0] / DAY) * DAY;
+    for (var d = d0; d <= st.win[1]; d += stepD * DAY) {
+      s.push('<line x1="' + xOf(d) + '" x2="' + xOf(d) + '" y1="' + G.t + '" y2="' + yb + '" stroke="var(--grid)"/>');
+      s.push('<text x="' + xOf(d) + '" y="' + (G.Ht - 8) + '" text-anchor="middle" font-size="12" fill="var(--ink2)">' + fmtD(d) + '</text>');
+    }
+    // gap
+    if (st.mode === 'recon') {
+      var gx0 = xOf(S.gapChaser[0]), gx1 = xOf(S.gapChaser[1]);
+      s.push('<rect x="' + gx0 + '" y="' + G.t + '" width="' + Math.max(2, gx1 - gx0) + '" height="' + (yb - G.t) + '" fill="var(--ink2)" opacity="0.18"/>');
+    }
+    // thresholds, labelled at the right edge
+    [[cfg.approachMaxRangeKm, 'approach range ' + cfg.approachMaxRangeKm.toLocaleString('en-US') + ' km'], [cfg.colocRadiusKm, 'co-location radius ' + cfg.colocRadiusKm + ' km'], [cfg.floorKm, 'tracking floor ' + cfg.floorKm + ' km']].forEach(function (th) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yOf(th[0]) + '" y2="' + yOf(th[0]) + '" stroke="var(--ink2)" stroke-dasharray="5 4"/>');
+      s.push('<text x="' + (x1 + 6) + '" y="' + (yOf(th[0]) + 4) + '" font-size="11.5" fill="var(--ink2)">' + th[1] + '</text>');
+    });
+    // closest approach marker
+    var ca = caTime();
+    if (ca) { s.push('<line x1="' + xOf(ca) + '" x2="' + xOf(ca) + '" y1="' + G.t + '" y2="' + yb + '" stroke="var(--ink)" stroke-width="1"/>');
+      s.push('<text x="' + (xOf(ca) + 5) + '" y="' + (G.t + 12) + '" font-size="11.5" fill="var(--ink)">closest approach</text>'); }
+    // curve
+    function path(pts) { return pts.map(function (p, i) { return (i ? 'L' : 'M') + xOf(p.t).toFixed(1) + ' ' + yOf(p.range_km).toFixed(1); }).join(''); }
+    if (st.mode === 'recon') {
+      var a = st.curve.filter(function (p) { return p.t <= S.gapChaser[0]; }), g = st.curve.filter(function (p) { return p.t >= S.gapChaser[0] && p.t <= S.gapChaser[1]; }), b = st.curve.filter(function (p) { return p.t >= S.gapChaser[1]; });
+      s.push('<path d="' + path(a) + '" fill="none" stroke="var(--accent)" stroke-width="2"/>');
+      s.push('<path d="' + path(g) + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 4"/>');
+      s.push('<path d="' + path(b) + '" fill="none" stroke="var(--accent)" stroke-width="2"/>');
+    } else {
+      var pts = st.obs.filter(function (o) { return o.range_km != null && (o.te || o.t) >= st.win[0] && (o.te || o.t) <= st.win[1]; }).map(function (o) { return { t: o.te || o.t, range_km: o.range_km }; });
+      s.push('<path d="' + path(pts) + '" fill="none" stroke="var(--accent)" stroke-width="2"/>');
+    }
+    if (st.mode === 'real') {
+      RD.forecasts.forEach(function (f, i) { var x = xOf(f[0]), y = yOf(f[1]); s.push('<path class="fc" data-i="' + i + '" d="M' + x.toFixed(1) + ' ' + (y - 5).toFixed(1) + 'l5 5l-5 5l-5 -5z" fill="var(--series2)" stroke="var(--surface)" stroke-width="1"/>'); });
+      var pw = FN.publicWarnings[1].t; s.push('<line x1="' + xOf(pw) + '" x2="' + xOf(pw) + '" y1="' + G.t + '" y2="' + yb + '" stroke="var(--ink2)" stroke-dasharray="2 3"/>');
+      s.push('<text x="' + (xOf(pw) - 5) + '" y="' + (G.t + 12) + '" text-anchor="end" font-size="11.5" fill="var(--ink2)">first public warning</text>');
+    }
+    st.obs.forEach(function (o) { var ot = o.te || o.t; if (o.range_km != null && ot >= st.win[0] && ot <= st.win[1] && st.mode !== 'real') s.push('<circle cx="' + xOf(ot).toFixed(1) + '" cy="' + yOf(o.range_km).toFixed(1) + '" r="2.4" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/>'); });
+    // level strip
+    var sy = yb + 14, sh = 20, runs = [], cur = null;
+    st.ticks.forEach(function (k) { if (!cur || cur.level !== k.level) { cur = { level: k.level, t0: k.t, t1: k.t }; runs.push(cur); } cur.t1 = k.t + H; });
+    runs.forEach(function (r) {
+      var rx = xOf(r.t0), rw = Math.max(1.5, xOf(Math.min(r.t1, st.win[1])) - rx - 1);
+      s.push('<rect x="' + rx.toFixed(1) + '" y="' + sy + '" width="' + rw.toFixed(1) + '" height="' + sh + '" rx="2" fill="' + LCOL[r.level] + '"/>');
+      var name = L.LEVELS[r.level];
+      if (rw > name.length * 7.4 + 10) s.push('<text x="' + (rx + 6) + '" y="' + (sy + 14) + '" font-size="11.5" font-weight="600" fill="' + (r.level === 2 ? '#0b0b0b' : '#ffffff') + '">' + name + '</text>');
+    });
+    s.push('<text x="' + (x1 + 6) + '" y="' + (sy + 14) + '" font-size="11.5" fill="var(--ink2)">alert level</text>');
+    s.push('<line id="cursor" x1="0" x2="0" y1="' + G.t + '" y2="' + (sy + sh) + '" stroke="var(--ink)" stroke-width="1.5"/>');
+    s.push('<rect id="hit" x="' + x0 + '" y="' + G.t + '" width="' + (x1 - x0) + '" height="' + (sy + sh - G.t) + '" fill="transparent" style="cursor:crosshair"/>');
+    s.push('</svg>');
+    $('plot').innerHTML = s.join('');
+    $('plot-legend').innerHTML = '<span><i style="border-color:var(--accent)"></i>Separation' + (st.mode === 'recon' ? ' (reconstructed)' : ' from tracking data') + '</span>' + (st.mode === 'real' ? '<span><i class="dot" style="background:var(--series2);border-radius:0;transform:rotate(45deg);width:8px;height:8px"></i>Collision screening: closest approach it predicted for the next 72 h</span>' : '<span><i class="dot" style="background:var(--accent)"></i>New element set</span>') +
+      (st.mode === 'recon' ? '<span><i class="box"></i>No element sets for 14 h 20 min</span><span><i class="dash" style="border-color:var(--accent)"></i>Not observed</span>' : '') + '<span><i class="dash"></i>Threshold</span>' +
+      L.LEVELS.map(function (n, i) { return '<span><i class="dot" style="background:' + LCOL[i] + ';width:10px;height:10px;border-radius:2px"></i>' + n + '</span>'; }).join('');
+    var hit = $('hit'), svg = $('plot').querySelector('svg');
+    function idxAt(e) { var r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * G.W; var t = st.win[0] + (x - G.l) / (G.W - G.l - G.r) * (st.win[1] - st.win[0]); return Math.max(0, Math.min(st.ticks.length - 1, Math.round((t - st.ticks[0].t) / H))); }
+    hit.addEventListener('mousemove', function (e) { var k = st.ticks[idxAt(e)]; showTip(e, fmtT(k.t) + ' UTC<br>' + fmtKm(k.range_km) + ' at the last element set<br>' + L.LEVELS[k.level] + (k.dark ? ' (dark)' : '')); });
+    hit.addEventListener('mouseleave', hideTip);
+    hit.addEventListener('click', function (e) { stop(); st.idx = idxAt(e); renderNow(); });
+    Array.prototype.forEach.call(svg.querySelectorAll('.fc'), function (el) { svg.appendChild(el); el.addEventListener('mousemove', function (e) { var f = RD.forecasts[+el.getAttribute('data-i')]; showTip(e, 'Forecast made ' + fmtT(f[0]) + '<br>predicted ' + fmtKm(f[1]) + ' at ' + fmtT(f[2]) + '<br>tracking later showed ' + fmtKm(f[3])); }); el.addEventListener('mouseleave', hideTip); });
+  }
+
+  /* ---------- WARN: current moment ---------- */
+  function renderNow() {
+    var k = st.ticks[st.idx], scrub = $('scrub');
+    scrub.max = st.ticks.length - 1; scrub.value = st.idx;
+    var c = $('cursor'); if (c) { c.setAttribute('x1', xOf(k.t)); c.setAttribute('x2', xOf(k.t)); }
+    $('now-time').textContent = fmtT(k.t) + ' UTC';
+    $('now-level').innerHTML = pill(k.level) + (k.dark ? ' · dark' : '');
+    var o = null; for (var i = st.obs.length - 1; i >= 0; i--) if (st.obs[i].t <= k.t) { o = st.obs[i]; break; }
+    var facts = [
+      ['Separation at the last element set', o ? fmtKm(o.range_km) : 'none yet'],
+      ['Altitude offset', o && o.da_km != null ? (o.da_km >= 0 ? '+' : '') + o.da_km.toFixed(2) + ' km' : 'not known'],
+      ['Angle between the orbit planes', o && o.plane_deg != null ? o.plane_deg.toFixed(3) + ' deg' : 'not known'],
+      ['Closing rate', k.closingKmDay == null ? 'not known' : (k.closingKmDay >= 0 ? Math.round(k.closingKmDay) + ' km/day closing' : Math.round(-k.closingKmDay) + ' km/day opening')],
+      ['Projected arrival', k.etaH != null && k.closingKmDay > 1 && k.range_km > st.res.config.colocRadiusKm ? 'in ' + k.etaH.toFixed(0) + ' h' : 'none'],
+      ['Age of the last element set', o ? ((k.t - o.t) / H).toFixed(0) + ' h' : 'none yet']
+    ];
+    $('now-facts').innerHTML = facts.map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('');
+    $('now-why').innerHTML = (k.reasons.length ? k.reasons : ['No object shares your orbit plane.']).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
+    var step = PB.forLevel(k.level);
+    $('now-actions').innerHTML = step.actions.map(function (a) { return '<li><span class="who">' + a.who + '</span> ' + esc(a.what) + '</li>'; }).join('');
+    $('now-doesnot').textContent = 'Not covered at this level: ' + step.doesNot;
+  }
+  function renderLog() {
+    var ca = caTime();
+    $('log').querySelector('tbody').innerHTML = st.res.transitions.map(function (tr) {
+      return '<tr><td class="mono">' + fmtT(tr.t) + '</td><td><span class="pill">' + pill(tr.from) + '</span> to <span class="pill">' + pill(tr.to) + '</span></td><td>' + esc(tr.reason.replace(/^[A-Z-]+: /, '')) + '</td><td class="num">' + (ca ? fmtLead((ca - tr.t) / H) : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="4" class="muted">No level changes in this period.</td></tr>';
+  }
+  function renderControls() {
+    var cfg = L.cfgWith(st.over);
+    var html = CTRL.map(function (c) {
+      return '<label class="ctl" for="c-' + c.k + '"><span class="ctl-head">' + c.label + ' <b id="cv-' + c.k + '">' + cfg[c.k] + c.unit + '</b></span><input type="range" id="c-' + c.k + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '" value="' + cfg[c.k] + '"></label>';
+    }).join('');
+    if (st.mode === 'real') html += '<label class="ctl" for="c-lag"><span class="ctl-head">Publication delay <b id="cv-lag">' + st.lagH + ' h</b></span><input type="range" id="c-lag" min="0" max="8" step="0.5" value="' + st.lagH + '"></label>';
+    html += '<label class="ctl" for="c-cad">New element set every <select id="c-cad">' + [4, 6, 8, 12].map(function (v) { return '<option value="' + v + '"' + (v === st.cadence ? ' selected' : '') + '>' + v + ' h</option>'; }).join('') + '</select></label>';
+    $('controls').innerHTML = html;
+    CTRL.forEach(function (c) { $('c-' + c.k).addEventListener('input', function (e) { st.over[c.k] = +e.target.value; $('cv-' + c.k).textContent = e.target.value + c.unit; refresh(false); }); });
+    $('c-cad').addEventListener('change', function (e) { st.cadence = +e.target.value; refresh(false); });
+    $('c-cad').disabled = st.mode !== 'recon';
+    if ($('c-lag')) $('c-lag').addEventListener('input', function (e) { st.lagH = +e.target.value; $('cv-lag').textContent = st.lagH + ' h'; refresh(false); });
+  }
+  function renderSource() {
+    var b = $('src-banner'), pl = $('src-pill');
+    $('ca-select').innerHTML = st.mode === 'tle' ? '' : caList().map(function (c, i) { return '<option value="' + i + '"' + (i === st.ca ? ' selected' : '') + '>' + c.label + ' (' + fmtT(c.t) + ')</option>'; }).join('');
+    if (st.mode === 'real') {
+      b.className = 'banner real'; b.innerHTML = '<b>Real tracking data.</b> Cosmos 2612 approaching ICEYE-X36, from ' + RD.sets[0] + ' and ' + RD.sets[1] + ' public element sets (Space-Track, May to October 2026). Alerts are timed to when each set was published, a median of ' + FN.pubLag.median + ' h after its epoch.';
+      pl.innerHTML = '<i style="background:var(--good)"></i>Real tracking data'; $('ca-select').disabled = false;
+    } else if (st.mode === 'recon') {
+      b.className = 'banner'; b.innerHTML = '<b>Reconstruction, not tracking data.</b> ' + esc(S.name) + '. The curve joins milestones published about the encounter with straight lines. Load real element sets below to replace it.';
+      pl.innerHTML = '<i style="background:var(--l2)"></i>Reconstruction';
+      $('ca-select').disabled = false;
+    } else {
+      b.className = 'banner real'; b.innerHTML = '<b>Element sets loaded.</b> ' + st.obs.length + ' observations computed with SGP4. Closest approach is the smallest computed separation.';
+      pl.innerHTML = '<i style="background:var(--good)"></i>Element sets'; $('ca-select').disabled = true;
+    }
+  }
+  function refresh(keepIdx) {
+    compute(); if (keepIdx === true) st.idx = st.ticks.length - 1;
+    renderSource(); renderTiles(); renderPlot(); renderNow(); renderLog(); renderChain();
+  }
+  function stop() { if (st.playing) { clearInterval(st.playing); st.playing = null; $('play').textContent = 'Play'; } }
+  $('play').addEventListener('click', function () {
+    if (st.playing) return stop();
+    if (st.idx >= st.ticks.length - 1) st.idx = 0;
+    $('play').textContent = 'Pause';
+    st.playing = setInterval(function () { st.idx = Math.min(st.ticks.length - 1, st.idx + Math.max(1, Math.round(st.ticks.length / 240))); renderNow(); if (st.idx >= st.ticks.length - 1) stop(); }, 60);
+  });
+  $('scrub').addEventListener('input', function (e) { stop(); st.idx = +e.target.value; renderNow(); });
+  $('reset').addEventListener('click', function () { st.over = {}; st.cadence = 6; st.lagH = 3.5; renderControls(); refresh(false); });
+  $('ca-select').addEventListener('change', function (e) { st.ca = +e.target.value; renderTiles(); renderPlot(); renderNow(); renderLog(); });
+
+  /* ---------- WARN: real element sets ---------- */
+  function readFile(inp) { return new Promise(function (res, rej) { var f = inp.files[0]; if (!f) return rej(new Error('Choose both files first.')); var r = new FileReader(); r.onload = function () { res(String(r.result)); }; r.onerror = function () { rej(new Error('Could not read ' + f.name)); }; r.readAsText(f); }); }
+  $('run-tle').addEventListener('click', function () {
+    var msg = $('tle-msg');
+    if (!OWN.tle || !window.satellite) { msg.textContent = 'The SGP4 library did not load. Check the network connection, or use the offline copy of this page.'; return; }
+    Promise.all([readFile($('f-chaser')), readFile($('f-target'))]).then(function (txt) {
+      var c = OWN.tle.parse(txt[0]), g = OWN.tle.parse(txt[1]);
+      if (!c.length || !g.length) throw new Error('No element sets found. Each file needs two-line element sets for one object.');
+      var obs = OWN.tle.observations(c, g);
+      if (obs.length < 2) throw new Error('The two histories do not overlap in time. Found ' + c.length + ' and ' + g.length + ' element sets.');
+      var min = obs.reduce(function (a, b) { return b.range_km < a.range_km ? b : a; });
+      st.mode = 'tle'; st.ca = 0; st.obs = obs; st.win = [obs[0].t, obs[obs.length - 1].t]; st.minT = min.t; st.idx = 1e9; stop();
+      renderControls(); refresh(true);
+      msg.textContent = 'Ran on ' + c.length + ' and ' + g.length + ' element sets. Smallest computed separation ' + fmtKm(min.range_km) + ' at ' + fmtT(min.t) + ' UTC.';
+    }).catch(function (e) { msg.textContent = e.message; });
+  });
+  $('back-recon').addEventListener('click', function () { st.mode = RD ? 'real' : 'recon'; st.ca = 0; st.idx = 1e9; $('tle-msg').textContent = ''; renderControls(); refresh(true); });
+
+  /* ---------- HARDEN ---------- */
+  $('steps').innerHTML = PB.STEPS.map(function (s) {
+    return '<div class="step"><div><span class="pill">' + pill(s.level) + '</span></div><div style="display:flex;flex-direction:column;gap:8px"><div><b>' + esc(s.trigger) + '</b></div><ul class="plain">' +
+      s.actions.map(function (a) { return '<li><span class="who">' + a.who + '</span> ' + esc(a.what) + ' <span class="note">Cost: ' + esc(a.cost.toLowerCase()) + '.</span></li>'; }).join('') + '</ul><div class="note">Not covered: ' + esc(s.doesNot) + '</div></div></div>';
+  }).join('');
+
+  /* ---------- RECOVER ---------- */
+  var PRESETS = [['Klaipėda port', 55.7, 21.1], ['Svalbard', 78.2, 15.6], ['Strait of Hormuz', 26.6, 56.3], ['Canary Islands', 28.3, -16.5], ['Custom', null, null]];
+  var rc = { lat: 55.7, lon: 21.1, lost: 'A2', reach: 350, off: 20 }, rcTimer = null;
+  $('r-preset').innerHTML = PRESETS.map(function (p, i) { return '<option value="' + i + '">' + p[0] + '</option>'; }).join('');
+  $('r-lost').innerHTML = RC.exampleFleet().map(function (s) { return '<option value="' + s.id + '"' + (s.id === rc.lost ? ' selected' : '') + '>' + s.id + ' (plane ' + s.plane + ')</option>'; }).join('');
+  function syncRc() { $('r-lat').value = rc.lat; $('r-lon').value = rc.lon; $('r-reach').value = rc.reach; $('r-reach-v').textContent = rc.reach + ' km'; }
+  function renderRecover() {
+    var p = RC.plan({ fleet: RC.exampleFleet(rc.reach), spares: RC.exampleSpares(), bridge: RC.sentinel1(), target: { lat: rc.lat, lon: rc.lon }, lostId: rc.lost, days: 14, phasingDaKm: rc.off });
+    var rows = [['Full fleet', 'baseline'], ['After the loss', 'degraded'], ['Loss, Sentinel-1 bridge', 'bridged'], ['Loss, survivors re-phased', 'rephased'], ['Re-phased, Sentinel-1 bridge', 'rephasedBridged']];
+    function gap(k) { return p[k].maxGapH.toFixed(1); }
+    var tiles = [
+      { k: 'Longest gap, full fleet', v: gap('baseline'), u: 'h', d: p.baseline.passes + ' passes in 14 days', c: 'var(--l0)' },
+      { k: 'Longest gap after the loss', v: gap('degraded'), u: 'h', d: p.degraded.passes + ' passes in 14 days', c: 'var(--l4)' },
+      { k: 'With the Sentinel-1 bridge', v: gap('bridged'), u: 'h', d: 'Available at once; coarser imagery', c: 'var(--series2)' },
+      { k: 'Spare fills the slot', v: p.spare ? p.spare.days.toFixed(1) : 'none', u: p.spare ? 'days' : '', d: p.spare ? p.spare.dvMs.toFixed(1) + ' m/s; restores the full-fleet figures' : 'No on-orbit spare in plane ' + rc.lost.charAt(0), c: 'var(--good)' }
+    ];
+    $('rec-tiles').innerHTML = tiles.map(function (x) { return '<div class="tile" style="border-top-color:' + x.c + '"><span class="k">' + x.k + '</span><span class="v">' + x.v + '<small>' + x.u + '</small></span><span class="d">' + x.d + '</span></div>'; }).join('');
+    $('rec-table').querySelector('tbody').innerHTML = rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td class="num">' + p[r[1]].passes + '</td><td class="num">' + p[r[1]].maxGapH.toFixed(1) + ' h</td><td class="num">' + p[r[1]].meanGapH.toFixed(1) + ' h</td></tr>'; }).join('');
+    var better = p.rephased.maxGapH < p.degraded.maxGapH - 0.05;
+    var plan = [
+      'Now: task the ' + (p.degraded.passes) + ' remaining passes and add Sentinel-1 acquisitions over the target. Longest gap goes from ' + gap('degraded') + ' h to ' + gap('bridged') + ' h.',
+      p.moves.length ? 'Re-phase the survivors in the plane: ' + p.moves.map(function (m) { return m.id + ' by ' + (m.shiftDeg >= 0 ? '+' : '') + m.shiftDeg.toFixed(0) + ' deg'; }).join(', ') + '. Takes ' + p.rephaseDays.toFixed(1) + ' days and ' + p.rephaseDvMsPerSat.toFixed(1) + ' m/s each. ' + (better ? 'Longest gap falls to ' + gap('rephased') + ' h.' : 'For this target it does not shorten the longest gap, so it is not worth the fuel.') : 'No other satellite shares the plane, so there is nothing to re-phase.',
+      p.spare ? 'Move spare ' + p.spare.id + ' ' + Math.abs(p.spare.angleDeg).toFixed(0) + ' deg along the orbit into the empty slot: ' + p.spare.days.toFixed(1) + ' days, ' + p.spare.dvMs.toFixed(1) + ' m/s.' : 'No on-orbit spare in this plane. A new satellite takes 9 months or more, so the bridge carries the gap until then.'
+    ];
+    $('rec-plan').innerHTML = plan.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+    $('rec-hash').textContent = p.planHash;
+    // strip plot
+    var W = 1000, rh = 46, lpad = 190, rpad = 20, top = 10, show = [['Full fleet', p.baseline], ['After the loss', p.degraded], ['Loss, Sentinel-1 bridge', p.bridged], ['Re-phased, Sentinel-1 bridge', p.rephasedBridged]];
+    var Hh = top + show.length * rh + 30, s = ['<svg viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Pass times over the target for four options">'];
+    function X(t) { return lpad + t / (14 * 86400) * (W - lpad - rpad); }
+    for (var d = 0; d <= 14; d += 2) { s.push('<line x1="' + X(d * 86400) + '" x2="' + X(d * 86400) + '" y1="' + top + '" y2="' + (Hh - 26) + '" stroke="var(--grid)"/>'); s.push('<text x="' + X(d * 86400) + '" y="' + (Hh - 8) + '" text-anchor="middle" font-size="12" fill="var(--ink2)">day ' + d + '</text>'); }
+    show.forEach(function (row, i) {
+      var y = top + i * rh + rh / 2, ev = row[1].events, times = [0].concat(ev.map(function (e) { return e.t; })).concat([14 * 86400]), mi = 1;
+      for (var j = 1; j < times.length; j++) if (times[j] - times[j - 1] > times[mi] - times[mi - 1]) mi = j;
+      s.push('<text x="' + (lpad - 12) + '" y="' + (y + 4) + '" text-anchor="end" font-size="13" fill="var(--ink)">' + row[0] + '</text>');
+      s.push('<rect x="' + X(times[mi - 1]) + '" y="' + (y - 12) + '" width="' + (X(times[mi]) - X(times[mi - 1])) + '" height="24" fill="var(--l4)" opacity="0.2"><title>Longest gap ' + row[1].maxGapH.toFixed(1) + ' h</title></rect>');
+      ev.forEach(function (e) { var own = e.sat.indexOf('S1') !== 0; s.push('<rect class="pass" data-s="' + e.sat + '" data-t="' + e.t + '" x="' + (X(e.t) - 1.2).toFixed(1) + '" y="' + (own ? y - 10 : y - 6) + '" width="2.4" height="' + (own ? 20 : 12) + '" fill="' + (own ? 'var(--series1)' : 'var(--series2)') + '"/>'); });
+    });
+    s.push('</svg>'); $('rec-plot').innerHTML = s.join('');
+    $('rec-legend').innerHTML = '<span><i class="dot" style="background:var(--series1);width:4px;height:14px;border-radius:0"></i>Pass by the operator\'s fleet</span><span><i class="dot" style="background:var(--series2);width:4px;height:9px;border-radius:0"></i>Sentinel-1 overhead</span><span><i class="box" style="background:var(--l4)"></i>Longest gap</span>';
+    Array.prototype.forEach.call($('rec-plot').querySelectorAll('.pass'), function (el) {
+      el.addEventListener('mousemove', function (e) { var t = +el.getAttribute('data-t'); showTip(e, el.getAttribute('data-s') + '<br>day ' + Math.floor(t / 86400) + ', ' + p2(Math.floor(t % 86400 / 3600)) + ':' + p2(Math.floor(t % 3600 / 60))); });
+      el.addEventListener('mouseleave', hideTip);
+    });
+  }
+  function queueRecover() { clearTimeout(rcTimer); rcTimer = setTimeout(renderRecover, 120); }
+  $('r-preset').addEventListener('change', function (e) { var p = PRESETS[+e.target.value]; if (p[1] != null) { rc.lat = p[1]; rc.lon = p[2]; syncRc(); queueRecover(); } });
+  ['r-lat', 'r-lon'].forEach(function (id) { $(id).addEventListener('change', function () { var la = +$('r-lat').value, lo = +$('r-lon').value; if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 85 && Math.abs(lo) <= 180) { rc.lat = la; rc.lon = lo; $('r-preset').value = PRESETS.length - 1; queueRecover(); } }); });
+  $('r-lost').addEventListener('change', function (e) { rc.lost = e.target.value; queueRecover(); });
+  $('r-reach').addEventListener('input', function (e) { rc.reach = +e.target.value; $('r-reach-v').textContent = rc.reach + ' km'; queueRecover(); });
+  $('r-off').addEventListener('change', function (e) { rc.off = +e.target.value; queueRecover(); });
+
+  /* ---------- PROVE ---------- */
+  function renderChain() {
+    var v = EV.verify(st.chainView);
+    $('chain-status').innerHTML = v.ok ? '<span class="ok">Intact</span> <span class="note">' + v.count + ' records, last hash ' + v.head.slice(0, 16) + '…</span>' : '<span class="fail">Broken</span> <span class="note">' + esc(v.why) + '</span>';
+    $('chain').querySelector('tbody').innerHTML = st.chainView.map(function (r, i) {
+      var what = r.type === 'RUN' ? 'Run started with the thresholds in force' : esc(r.payload.from + ' to ' + r.payload.to) + (r.payload.range_km != null ? ', separation ' + fmtKm(r.payload.range_km) : '');
+      var bad = !v.ok && v.at === i + 1;
+      return '<tr><td class="num">' + r.seq + '</td><td class="mono">' + fmtT(r.t) + '</td><td>' + what + (bad ? ' <span class="fail">altered</span>' : '') + '</td><td class="mono">' + r.hash.slice(0, 20) + '…</td></tr>';
+    }).join('');
+  }
+  $('tamper').addEventListener('click', function () { var r = st.chainView[2]; if (!r) return; if (r.payload && r.payload.range_km != null) r.payload.range_km = 9999; else r.t += 1; renderChain(); });
+  $('restore').addEventListener('click', function () { st.chainView = JSON.parse(JSON.stringify(st.chain)); renderChain(); });
+  $('copy-chain').addEventListener('click', function () {
+    var txt = JSON.stringify(st.chainView, null, 1), m = $('copy-msg');
+    try { navigator.clipboard.writeText(txt).then(function () { m.textContent = 'Copied.'; }, function () { m.textContent = 'Copy was blocked by the browser.'; }); } catch (e) { m.textContent = 'Copy was blocked by the browser.'; }
+  });
+
+  /* ---------- TONIGHT and EVIDENCE ---------- */
+  function renderFindings() {
+    if (!FN) return;
+    var T = FN.tonight, n = function (x) { return x.toLocaleString('en-US'); };
+    $('tn-banner').innerHTML = '<b>Live run on the public catalogue, as of ' + FN.asOf + '.</b> Every payload in low orbit was checked against every other for one condition: a satellite from a different launch and a different country holding the same orbit within 1,000 km.';
+    var tl = [
+      { k: 'Payloads checked', v: n(T.payloads), d: n(T.comparisons) + ' pairs compared', c: 'var(--l0)' },
+      { k: 'Parked next to a foreign satellite', v: String(T.flagged.length), d: 'After setting aside ' + T.docked + ' pairs that are the space station and vehicles docked to it', c: 'var(--l2)' },
+      { k: 'On the watchlist', v: String(T.watch.length), d: 'Same orbit plane, not yet parked', c: 'var(--l1)' }
+    ];
+    $('tn-tiles').innerHTML = tl.map(function (x) { return '<div class="tile" style="border-top-color:' + x.c + '"><span class="k">' + x.k + '</span><span class="v">' + x.v + '</span><span class="d">' + x.d + '</span></div>'; }).join('');
+    $('tn-flagged').innerHTML = T.flagged.map(function (f) {
+      return '<div class="step"><div><span class="pill">' + pill(f.level) + '</span></div><div style="display:flex;flex-direction:column;gap:8px"><div><b>' + esc(f.target) + '</b> <span class="muted">(' + esc(f.targetOwner) + ')</span></div><div>' + esc(f.other) + ' <span class="muted">(' + esc(f.otherOwner) + ')</span> is ' + n(f.along) + ' km ' + f.side + ' in the same orbit: plane angle ' + f.plane.toFixed(3) + ' deg, altitude offset ' + (f.da >= 0 ? '+' : '') + f.da.toFixed(2) + ' km.</div><div class="note">' + esc(f.note) + '</div></div></div>';
+    }).join('');
+    $('tn-watch').querySelector('tbody').innerHTML = T.watch.map(function (w) { return '<tr><td>' + w.target + '</td><td>' + w.other + '</td><td class="num">' + w.plane.toFixed(3) + ' deg</td><td class="num">+' + w.da.toFixed(2) + ' km</td><td class="num">' + n(w.along) + ' km</td><td class="num">' + w.rate + ' km/day</td><td>' + esc(w.note) + '</td></tr>'; }).join('');
+    $('ev-events').querySelector('tbody').innerHTML = FN.events.map(function (e) { return '<tr><td>' + e.name + '</td><td>' + e.who + '</td><td class="mono">' + e.alert + '</td><td class="mono">' + e.arrive + '</td><td class="num">' + (e.lead >= 1 ? e.lead.toFixed(1) + ' days' : Math.round(e.lead * 24) + ' hours') + '</td></tr>'; }).join('');
+    var q = FN.quiet;
+    $('ev-quiet').innerHTML = ['<b>' + q.neighbours + ' other objects</b> near ICEYE-X36\'s orbit plane, about ' + n(q.sets) + ' element sets over ' + q.months + ' months: <b>' + q.alerts + ' alerts</b> above Watch.',
+      'Of the ' + q.siblings + ' satellites launched together in April 2026, only the one that later approached raised an alert.',
+      'Across the whole catalogue tonight the Parked condition picks out ' + T.flagged.length + ' pairs in ' + n(T.payloads) + ' payloads. One of them looks benign, so this is a prompt to look, not a verdict.'].map(function (x) { return '<li>' + x + '</li>'; }).join('');
+    $('ev-public').querySelector('tbody').innerHTML = FN.publicWarnings.map(function (p) { return '<tr><td class="mono">' + (p.ours ? fmtT(p.t) : fmtD(p.t)) + '</td><td>' + (p.ours ? '<b>' + p.who + '</b>' : p.who) + '</td></tr>'; }).join('');
+    var r = FN.ruler;
+    $('ev-ruler').innerHTML = 'The public catalogue was compared with the Copernicus precise orbit of ' + r.sat + ' (' + r.n + ' points, ' + r.month + '), using the newest element set published at each moment. Median error <b>' + r.median + ' m</b>, 95th percentile <b>' + n(r.p95) + ' m</b>, worst ' + n(r.max) + ' m. Almost all of it is along the direction of travel (' + r.along + ' m RMS, against ' + r.radial + ' m radial and ' + r.cross + ' m cross-track).';
+  }
+
+  /* ---------- routing ---------- */
+  var VIEWS = ['tonight', 'warn', 'harden', 'recover', 'prove', 'evidence', 'limits'], recDone = false;
+  function route() {
+    var h = (location.hash || (FN ? '#tonight' : '#warn')).slice(1); if (VIEWS.indexOf(h) < 0) h = FN ? 'tonight' : 'warn';
+    VIEWS.forEach(function (v) { $('v-' + v).classList.toggle('on', v === h); });
+    Array.prototype.forEach.call(document.querySelectorAll('nav.tabs a'), function (a) { if (a.getAttribute('href') === '#' + h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (h === 'recover' && !recDone) { recDone = true; syncRc(); renderRecover(); }
+  }
+  window.addEventListener('hashchange', route);
+  st.idx = 1e9; renderControls(); refresh(true); renderFindings(); route();
+  window.__ow = { st: st, renderRecover: renderRecover };
+})();
+</script>
+</body>
+</html>

@@ -1,2 +1,5 @@
+# Raw Space-Track element sets must not be committed (redistribution terms)
+*.tle
+*.3le
 data/raw/
-__pycache__/
+node_modules/

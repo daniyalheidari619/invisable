@@ -17,6 +17,7 @@
   <input type="file" id="f" accept=".json" />
   <h3 id="result"></h3>
   <div id="details"></div>
+  <p id="ledger" style="font-size:13px;opacity:.75"></p>
   <script type="module">
     async function check(text) {
       let cert; try { cert = JSON.parse(text) } catch { cert = null }
@@ -29,6 +30,9 @@
         <table>${cert.segments.map(s => `<tr><td>${s.from}–${s.to}</td><td class="${s.verdict}">${s.verdict === 'verified' ? 'signal trusted' : 'signal lost or faked'}</td><td>${(s.reasons || []).join('. ')}</td></tr>`).join('')}</table>` : ''
     }
     document.getElementById('f').onchange = async e => check(await e.target.files[0].text())
+    // the server's permanent record: every certificate is chained to the one before, so past entries cannot be changed quietly
+    fetch('/api/ledger').then(r => r.json()).then(l => { document.getElementById('ledger').textContent =
+      `Server record: ${l.entries} entries · chain ${l.intact ? 'intact' : 'BROKEN'} · latest fingerprint ${l.head ? l.head.slice(0, 16) + '…' : 'none yet'}${l.persisted ? '' : ' · not saved to disk on this server'}` }).catch(() => {})
     const id = new URLSearchParams(location.search).get('id') // opened from a QR code
     if (id) fetch('/api/certificate/' + encodeURIComponent(id)).then(r => r.text()).then(check)
   </script>

@@ -153,3 +153,14 @@ What appears to be missing is a free, openly documented approach warning for Eur
 - PairWatch: https://arxiv.org/pdf/2610.39679
 - GMV, AMOS 2024: https://amostech.com/TechnicalPapers/2024/Poster/Serrano.pdf
 - EU SST services: https://www.eusst.eu/about-us/faq
+
+## Sentinel-1 passes over Klaipėda: real acquisitions (added 28 Nov 2026)
+
+`node cli.js sentinel --lat 55.7 --lon 21.1 --days 14` against the Copernicus Data Space catalogue (no account needed),
+run on 28 Nov 2026: **55 products in 11 distinct passes** by Sentinel-1C and 1D between 15 and 27 November, stored in
+`data/sentinel1_klaipeda.json`. Passes fall at about 04:50–05:00 and 16:10–16:30 UTC; the longest gap between two
+Sentinel-1 passes is 83.6 h.
+
+- The recovery model's Sentinel-1 bridge added 11 passes in 14 days from nominal orbits (67 to 78). The real catalogue shows 11. The count agrees.
+- The real passes come in clusters with multi-day gaps between them, so the bridge helps on some days and not on others. The model's "longest gap 10.3 h" has not been recomputed with these real times.
+- A catalogue entry is an acquisition that happened, not a product a customer could have tasked or received in time.

@@ -6,9 +6,9 @@ import http from 'node:http'
 import { execFile } from 'node:child_process'
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { CellStore, validReport, cellOf } from './cells.js'
+import { CellStore, validReport, cellOf, cellBounds } from './cells.js'
 import { IncidentLog } from './intel.js'
 import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
 import { theftAlarm } from './theft.js'
@@ -21,6 +21,7 @@ import { attribute } from './attribution.js'
 import { DeviceEvents, DeviceHistory } from './events.js'
 import { RateLimit } from './limits.js'
 import { verifySignature } from '../engine/sign.js'
+import { Ledger } from './ledger.js'
 
 const PORT = +process.env.PORT || 8787
 // MIN_DEVICES: a real area is shown only once this many devices reported there (privacy). Set MIN_DEVICES=1 for a demo with one phone.
@@ -32,6 +33,11 @@ const clients = new Set(), phoneEvents = new DeviceEvents(), history = new Devic
 const limits = { sim: new RateLimit(600, 600000), cert: new RateLimit(20, 3600000), osnma: new RateLimit(5, 3600000) }
 let osnmaBusy = false
 const remember = (map, k, v, max = 100000) => { map.delete(k); map.set(k, v); if (map.size > max) map.delete(map.keys().next().value) }
+// Permanent record next to the signing key (the persistent disk): certificates and real outages come back after a restart
+const ledger = new Ledger(process.env.LEDGER_FILE || (process.env.CERT_KEY_FILE && join(dirname(process.env.CERT_KEY_FILE), 'ledger.jsonl')))
+for (const c of ledger.ofType('certificate', 500)) issued.set(c.id, c.cert)
+phoneEvents.events.push(...ledger.ofType('outage', phoneEvents.keep))
+console.log(`ledger: ${ledger.entries.length} entries, ${ledger.intact ? 'intact' : 'BROKEN CHAIN'}${ledger.file ? '' : ' (memory only)'}`)
 // Real aircraft (OpenSky state vectors, CSV kept out of git in data/raw/). Analysed once at start.
 const aircraftFile = process.env.OPENSKY_CSV || (existsSync('data/raw') && readdirSync('data/raw').filter(f => /^opensky.*\.csv$/.test(f)).map(f => join('data/raw', f))[0])
 const withEstimates = (file, rows) => { const a = analyseAircraft(rows); return { file, aircraft: a, estimates: locateSourcesFromAircraft(a) } }
@@ -60,7 +66,7 @@ const layer = simulated => {
   // public output: no network id, and only a short device id for real phones
   const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(({ net, ...a }) => ({ ...a, device: simulated ? a.device : a.device.slice(0, 6),
     attribution: a.lat != null ? attribute({ device: a.device, lat: a.lat, lon: a.lon, net, simulated }, store.reports, st) : null }))
-  return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st, events: simulated ? [] : phoneEvents.events }
+  return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st, events: simulated ? [] : phoneEvents.events.map(e => e.cell ? { ...e, ...cellBounds(e.cell) } : e) }
 }
 const snapshot = () => ({ real: layer(false), sim: layer(true) })
 const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`; for (const c of clients) c.write(msg) }
@@ -108,15 +114,22 @@ function networkOf(req) {
 const STATION_TOKEN = process.env.STATION_TOKEN || ''
 const digest = v => createHash('sha256').update(String(v)).digest()
 const tokenOk = header => !!STATION_TOKEN && timingSafeEqual(digest(header ?? ''), digest(`Bearer ${STATION_TOKEN}`))
-// shortcut: last 500 certificate links in memory, lost on restart; use a database for real use
+// links for the last 500 in memory; every real certificate stays in the ledger (the SIMULATED demo one does not)
 function issue(res, cert) {
   const id = createHash('sha256').update(cert.signature).digest('hex').slice(0, 10)
   issued.set(id, cert); if (issued.size > 500) issued.delete(issued.keys().next().value)
+  if (!cert.simulated) ledger.append('certificate', { id, cert })
   res.setHeader('x-cert-id', id); json(res, cert)
 }
 const json = (res, v, code = 200) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(v)) }
 
-export const server = http.createServer((req, res) => {
+export const TLE_IDS = ['68762', '59103'], tleCache = new Map()
+async function tle(id) { const c = tleCache.get(id); if (c && Date.now() - c.at < 2 * 3600e3) return c.text
+  const r = await fetch(`https://celestrak.org/NORAD/elements/gp.php?CATNR=${id}&FORMAT=TLE`, { signal: AbortSignal.timeout(15000) }); const text = await r.text()
+  if (!r.ok || !/^1 /m.test(text)) { if (c) return c.text; throw new Error('status ' + r.status) }   // keep serving the last good set if a refresh fails
+  tleCache.set(id, { at: Date.now(), text }); return text }
+Promise.all(TLE_IDS.map(tle)).then(() => console.log('celestrak: live element sets ok'), e => console.log('celestrak: unavailable from this server:', e.message))
+const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*')
   if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Headers', 'content-type'); return res.end() }
   if (req.method === 'POST' && req.url === '/api/report') return readJson(req, async r => {
@@ -138,7 +151,9 @@ export const server = http.createServer((req, res) => {
       if (alarms.length > 1000) alarms.splice(alarms.findIndex(a => a.simulated === sim), 1)
     }
     const attribution = r.state !== 'trusted' && !sim ? attribute({ device: r.device, lat: r.lat, lon: r.lon, net }, store.reports, STATIONS) : null
-    if (!sim) { phoneEvents.add(r, t); history.add(r, t, attribution?.text) }
+    if (!sim) { // a finished outage also goes into the permanent record
+      const before = phoneEvents.events.at(-1); phoneEvents.add(r, t); history.add(r, t, attribution?.text)
+      const ev = phoneEvents.events.at(-1); if (ev && ev !== before) ledger.append('outage', ev) }
     broadcast()
     json(res, { ok: true, attribution })
   })
@@ -200,7 +215,13 @@ export const server = http.createServer((req, res) => {
     req.on('close', () => { if (!started) osnmaBusy = false }) // upload aborted or refused: no job was started
     return req.on('end', () => { if (tooBig) return; started = true; osnmaCheck(body, new URL(req.url, 'http://x').searchParams.get('chipset'), (v, code) => { osnmaBusy = false; json(res, v, code) }) })
   }
+  // The record's state, without its contents: how long it is, its latest hash, and whether the chain still holds
+  if (req.url === '/api/ledger') return json(res, { entries: ledger.entries.length, head: ledger.head, intact: ledger.verify(), persisted: !!ledger.file,
+    recent: ledger.entries.slice(-10).map(e => ({ seq: e.seq, t: e.t, type: e.type, hash: e.hash })) })
   if (req.url === '/api/public-key') { res.setHeader('content-type', 'text/plain'); return res.end(publicKeyPem) }
+  // relay of CelesTrak's public element sets for the OrbitWitness page; two fixed objects, cached 2 h as CelesTrak asks
+  if (req.url.startsWith('/api/tle?catnr=')) { const id = req.url.split('=')[1]; if (!TLE_IDS.includes(id)) return json(res, { error: 'unknown object' }, 404)
+    return tle(id).then(t => { res.setHeader('content-type', 'text/plain'); res.end(t) }, e => json(res, { error: `CelesTrak unavailable (${e.message})` }, 502)) }
   if (req.url === '/api/cells') return json(res, snapshot())
   if (req.url === '/api/aircraft/live') return liveAircraft().then(r => json(res, r), e => json(res, { error: `Live feed unavailable (${e.message}). OpenSky blocks most cloud servers: run on a laptop.` }, 502))
   if (req.url === '/api/aircraft') return aircraft ? json(res, aircraft) : json(res, { error: 'No recorded aircraft file on this server. Use "open an OpenSky CSV" above and pick opensky_baltic_20x60s_2026-11-10.csv from Gajus’s folder.' }, 404)

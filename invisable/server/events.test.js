@@ -22,3 +22,10 @@ test('a phone\'s history is built from the reports the server accepted, one peri
   assert.deepEqual(h.periods('p')[1].fired, ['fix_lost', 'cn0_collapse']); assert.equal(h.periods('p')[1].attribution, 'Regional interference')
   assert.deepEqual(h.periods('nobody'), [])
 })
+
+test('an outage remembers the area where it started', () => {
+  const e = new DeviceEvents(), now = 1_000_000_000
+  e.add({ device: 'abcdef123', state: 'jammed', lat: 54.9, lon: 23.9 }, now - 30000, now)
+  e.add({ device: 'abcdef123', state: 'trusted', lat: 54.9, lon: 23.9 }, now - 5000, now)
+  assert.match(e.events[0].cell, /^\d+:\d+$/)
+})

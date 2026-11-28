@@ -78,10 +78,10 @@ async function tick() {
   $('bridge').textContent = b ? `Estimated position: last trusted fix ${b.ageS} s ago, within about ${b.radiusM} m` : ''
   $('why').textContent = v.results.filter(r => r.fired).map(r => r.detail).join(' · ') || 'All checks pass.'
   if (v.state === 'trusted' && fixes.at(-1)) lastTrusted = fixes.at(-1)
-  if (!where) return
-  $('cam-btn').hidden = !(showCamAlways || v.state !== 'trusted' || stopCam)
-  if (simLoss) { fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: `SIMULATED-PHONE-${key.device.slice(0, 6)}`,
+  $('cam-btn').hidden = !(showCamAlways || v.state !== 'trusted' || stopCam) // before the early exit: the camera matters most when there is no trusted position
+  if (simLoss) { const where = lastTrusted ?? fixes.at(-1) // the demo button may be pressed before the first trusted reading fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: `SIMULATED-PHONE-${key.device.slice(0, 6)}`,
     lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, simulated: true }) }).catch(() => {}); $('queue').textContent = 'SIMULATED report: simulation layer only'; return }
+  if (!where) return
   outbox.push(await signReport({ lat: where.lat, lon: where.lon, state: v.state, fired: v.fired, vehicle, moving, seen,
     fake: v.fired.includes('impossible_jump') ? { lat: fixes.at(-1).lat, lon: fixes.at(-1).lon } : null, t: Date.now(), seq: ++seq }, key))
   if (outbox.length > 600) outbox.shift() // ≈30 min of reports; the server drops older ones anyway

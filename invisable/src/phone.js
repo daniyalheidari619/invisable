@@ -127,13 +127,15 @@ $('cam-btn').onclick = async () => {
 
 // Proof: a signed record of what this phone saw, with a QR code anyone can scan to check it
 $('proof').onclick = async () => {
-  const hms = t => new Date(t).toLocaleTimeString([], { hour12: false })
-  const segments = history.slice(-100).map((h, i, a) => ({ from: hms(h.from), to: hms(a[i + 1]?.from ?? Date.now()), verdict: h.state === 'trusted' ? 'verified' : 'broken',
-    reasons: [h.cause, h.attr].filter(Boolean) }))
+  // The server builds the record from the signed reports it received from this phone; we only prove which phone asks
+  if (!key) { $('proof-out').textContent = 'Press Start first: the record is built from the reports this phone sends.'; return }
   $('proof-out').textContent = 'Signing…'
   try {
     const res = await fetch('/api/certificate', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ vehicle: `Phone ${key.device.slice(0, 6)}`, trip: `Signal record ${new Date().toLocaleDateString()}`, segments }) })
+      body: JSON.stringify(await signReport({ kind: 'certificate', t: Date.now() }, key)) })
+    const cert = await res.json()
+    if (!res.ok) { $('proof-out').textContent = `No record yet: ${cert.error ?? res.status}.`; return }
+    const segments = cert.segments
     const url = `${location.origin}/verify.html?id=${res.headers.get('x-cert-id')}`, q = qrcode(0, 'M')
     q.addData(url); q.make()
     $('proof-out').innerHTML = `<div class="qr">${q.createSvgTag({ cellSize: 5, margin: 3 })}</div><p>Scan to check this record: ${segments.length} period(s), ${segments.filter(x => x.verdict === 'broken').length} with lost or faked signal.</p><a href="${url}" target="_blank">Open the check page</a>`

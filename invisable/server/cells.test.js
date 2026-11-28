@@ -6,9 +6,23 @@ const at = (device, state, lat = 54.8972, lon = 23.912) => ({ device, state, lat
 
 test('reports in the same area are combined; the area turns red when half the phones see an attack', () => {
   const s = new CellStore()
-  s.add(at('a', 'trusted'), 0); s.add(at('b', 'jammed'), 0)
+  s.add(at('a', 'trusted'), 0, 'n1'); s.add(at('b', 'jammed'), 0, 'n2'); s.add(at('c', 'jammed'), 0, 'n3')
   const [c] = s.cells(0)
-  assert.equal(c.state, 'jammed'); assert.equal(c.devices, 2); assert.equal(c.affected, 1)
+  assert.equal(c.state, 'jammed'); assert.equal(c.devices, 3); assert.equal(c.affected, 2)
+})
+test('one affected device, or several from one network, makes an area amber, not red', () => {
+  const s = new CellStore()
+  s.add(at('a', 'jammed', 55.12, 24.40), 0, 'n1') // countryside: no built-up rule
+  assert.equal(s.cells(0)[0].state, 'uncertain'); assert.match(s.cells(0)[0].note, /another network/)
+  s.add(at('b', 'jammed', 55.12, 24.40), 0, 'n1')
+  assert.equal(s.cells(0)[0].state, 'uncertain')
+  s.add(at('c', 'jammed', 55.12, 24.40), 0, 'n2')
+  assert.equal(s.cells(0)[0].state, 'jammed')
+})
+test('the simulated demo layer is not held to the real-layer rules', () => {
+  const s = new CellStore({ minDevices: 3 })
+  s.add({ ...at('SIMULATED-1', 'jammed', 55.12, 24.40), simulated: true }, 0, 'n1')
+  assert.equal(s.cells(0, { simulated: true })[0].state, 'jammed')
 })
 test('one phone among many does not flip the area', () => {
   const s = new CellStore()
@@ -35,7 +49,7 @@ test('one network counts as at most a few devices, so it cannot flip an area alo
   ;['a', 'b', 'c'].forEach(d => s.add(at(d, 'trusted'), 0, 'home'))
   ;['x1', 'x2', 'x3', 'x4', 'x5'].forEach(d => s.add(at(d, 'jammed'), 1, 'attacker'))
   const [c] = s.cells(1)
-  assert.equal(c.devices, 4); assert.equal(c.state, 'jammed') // 2 + 2: attacker capped at 2, but still half → shows
+  assert.equal(c.devices, 4); assert.equal(c.state, 'uncertain') // 2 + 2: attacker capped at 2, and one network alone can only make it amber
   ;['d', 'e'].forEach(d => s.add(at(d, 'trusted'), 2, 'other'))
   assert.equal(s.cells(2)[0].state, 'trusted') // with more independent phones the attacker is outvoted
 })

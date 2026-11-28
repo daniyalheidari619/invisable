@@ -1,0 +1,56 @@
+About cells-2026-11-28T21-14-00.json
+=====================================
+
+WHERE IT CAME FROM
+  A snapshot of the inVisable report server's GET /api/cells endpoint, taken on 2026-11-28 at 21:14:00
+  (local time) from a server running on this laptop at http://localhost:8787.
+
+  Command used:
+    curl -s localhost:8787/api/cells   (output pretty-printed and saved)
+
+  That server ran the security-patch-v1 branch (invisable/server/index.js), started for manual testing with
+  MIN_DEVICES=1 (areas with a single phone are shown) and without STATION_TOKEN (station uploads switched off).
+  It was NOT the live Railway demo. Nothing in this file comes from a real phone or a real user.
+
+  The server keeps everything in memory only, and forgets phone reports after 60 seconds. No phone reports
+  had arrived in the minute before the snapshot, so all areas, alarms and incidents are empty.
+
+WHAT IS IN IT
+  The same data the dashboard receives (GET /api/stream sends it every 5 seconds). Two layers that never mix:
+
+  "real"  data from real phones: signed reports only (server/signing.js)
+  "sim"   data from the dashboard's guided demo: unsigned reports under SIMULATED-... device ids
+
+  Each layer has:
+
+  cells      Map areas of about 1 km x 1 km. Phone reports are reduced to the area they fall in; exact
+             positions are never stored. Each area has its edges (south/north/west/east), a state
+             (trusted / uncertain = amber / jammed / spoofed), how many devices reported there and how many
+             saw a problem, and which checks fired. A real area is only shown once MIN_DEVICES devices
+             reported there, and only turns red when devices on two different networks agree.
+             In this file: empty in both layers.
+
+  source     Estimated position of a jammer, worked out from the jammed areas (engine/source.js).
+             null here: there are no jammed areas.
+
+  campaigns  Interference incidents grouped over time (server/intel.js); the real ones are what
+             GET /api/stix exports for CERTs. Empty here.
+
+  alarms     Theft alarms: a vehicle that lost GNSS under jamming while moving (server/theft.js), with the
+             last area where it still had a trusted signal and whether the loss looked regional or local
+             to that vehicle (server/attribution.js). Only the last 5 per layer. Empty here.
+
+  stations   LitPOS reference stations of the National Land Service, plus Vilnius from EPN (EUREF Permanent
+             Network). Built into the server in server/stations.js, not measured:
+               - positions are approximate town centres ("approximate": true), not the antenna coordinates;
+               - "state": "no data" and "periods": [] mean no RINEX observation file has been analysed for
+                 that station since the server started.
+             The 7 stations: NIDA (Nida), KLAI (Klaipeda), SILT (Silute), TAUR (Taurage), SAKI (Sakiai),
+             MRJM (Marijampole), VLNS (Vilnius, EPN). The sim layer never contains stations.
+
+  events     Recent outages of individual real phones ("jammed 21:04:10-21:05:40"), with shortened device ids
+             (server/events.js). Empty here.
+
+IN SHORT
+  An empty test snapshot: no phone data at all, only the built-in list of 7 reference stations with
+  approximate positions and no measurements. Useful as an example of the format, not as evidence of anything.

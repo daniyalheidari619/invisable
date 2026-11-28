@@ -181,11 +181,8 @@ document.getElementById('sim-theft').onclick = async () => {
 // Module 8: demo certificate for a simulated trip with one jammed segment
 document.getElementById('make-cert').onclick = async () => {
   document.getElementById('cert-out').innerHTML = '<p class="muted">Signing…</p>'
-  const cert = await (await fetch('/api/certificate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-    vehicle: 'SIMULATED LT-482', trip: 'Kaunas depot to Garliava', segments: [
-      { from: '22:05', to: '02:13', verdict: 'verified' },
-      { from: '02:14', to: '02:31', verdict: 'broken', reasons: ['jamming signature', 'GNSS lost while moving', ...(lastAlarms.find(a => a.attribution)?.attribution ? [lastAlarms.find(a => a.attribution).attribution.text] : [])] },
-      { from: '02:31', to: '02:40', verdict: 'verified' }] }) })).json()
+  // the server only signs trips it built itself: this one is its fixed, marked SIMULATED demo trip
+  const cert = await (await fetch('/api/certificate/demo', { method: 'POST' })).json()
   const blob = new Blob([JSON.stringify(cert, null, 2)], { type: 'application/json' })
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'trip-certificate.json' }); a.click()
   const seg = cert.trip?.segments ?? cert.segments ?? []
@@ -421,8 +418,13 @@ document.getElementById('rinex-file').onchange = async e => {
     const r = parseRinexSnr(await f.text()), s = stationInterference(r.epochs)
     const code = (r.marker || f.name).slice(0, 4).toUpperCase()
     if (!r.epochs.length) { out.innerHTML += `<p class="muted">${f.name}: no L1 signal-strength (S1) values found. Hatanaka files need crx2rnx first.</p>`; continue }
-    const res = await (await fetch('/api/station', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ code, state: s.state, periods: s.periods, baseline: s.baseline, ...(r.position ?? {}) }) })).json()
+    // station results need the operator token (STATION_TOKEN on the server); asked once per browser tab
+    const send = token => fetch('/api/station', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ code, state: s.state, periods: s.periods, baseline: s.baseline, ...(r.position ?? {}) }) })
+    let token = null; try { token = sessionStorage.getItem('stationToken') } catch {}
+    let resp = await send(token)
+    if (resp.status === 401 && (token = prompt('Station operator token:'))) { try { sessionStorage.setItem('stationToken', token) } catch {} resp = await send(token) }
+    const res = await resp.json()
     out.innerHTML += `<p class="small">${code}: ${r.epochs.length} epochs, quiet level ${s.baseline} dB-Hz → <b>${s.state}</b>${res.error ? ` (server: ${res.error})` : ''}</p>`
   }
 }

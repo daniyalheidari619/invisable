@@ -43,3 +43,15 @@ test('reports queued while offline are accepted when the network returns, in ord
   for (let i = 0; i < 5; i++) assert.equal(await v.check(await signReport(base(i + 1, now - 600000 + i * 3000), k), now), null)
   assert.equal(await v.check(await signReport(base(9, now + 600000), k), now), 'stale or future timestamp')
 })
+
+test('a full verifier refuses new devices instead of forgetting old ones, and forgets only devices whose reports are all stale', async () => {
+  const v = new ReportVerifier({ maxDevices: 2, maxNewPerHour: Infinity }), now = Date.now()
+  const a = await newDeviceKey(), old = await signReport(base(1, now), a)
+  assert.equal(await v.check(old, now), null)
+  assert.equal(await v.check(await signReport(base(1, now), await newDeviceKey()), now), null)
+  assert.equal(await v.check(await signReport(base(1, now), await newDeviceKey()), now), 'too many active devices, try again later')
+  assert.equal(await v.check(old, now), 'replayed report') // still remembered
+  const later = now + 1900000 // all reports above are now older than 30 min
+  assert.equal(await v.check(await signReport(base(1, later), await newDeviceKey()), later), null)
+  assert.equal(await v.check(old, later), 'stale or future timestamp')
+})

@@ -16,3 +16,10 @@ test('attribution: a clean station alone never blames the vehicle (no witnesses 
   assert.equal(attribute(at, [], [{ code: 'SAKI', lat: 54.95, lon: 23.6, state: 'clean' }]).verdict, 'unknown')
   assert.equal(attribute(at, [rep('a', 'jammed')], [{ code: 'SAKI', lat: 54.95, lon: 23.6, state: 'jammed' }]).verdict, 'regional')
 })
+
+test('attribution: phones on one network count once, and the vehicle\'s own network not at all', () => {
+  const net = (d, n) => ({ ...rep(d, 'jammed'), net: n })
+  assert.equal(attribute({ ...at, net: 'cab' }, [net('a', 'cab'), net('b', 'cab')]).verdict, 'unknown') // accomplices in the cab
+  assert.equal(attribute(at, [net('a', 'x'), net('b', 'x'), net('c', 'x')]).verdict, 'unknown') // one other network = one vote
+  assert.equal(attribute({ ...at, net: 'cab' }, [net('a', 'x'), net('b', 'y')]).verdict, 'regional')
+})

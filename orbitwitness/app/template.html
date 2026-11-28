@@ -128,7 +128,7 @@ details summary { cursor: pointer; font-weight: 600; }
       <div class="g-head"><span class="g-k">ORBITAL SITUATION</span><span class="pill" id="g-level"></span></div>
       <div class="g-read"><b id="g-sep"></b><span id="g-when"></span></div>
       <div class="g-ctl"><button id="g-play" type="button" class="primary">▶ Replay October 2026</button><input type="range" id="g-scrub" min="0" max="1" value="0" aria-label="Replay position" hidden><button id="g-live" type="button" hidden>Back to tonight</button></div>
-      <p class="g-note">Orbit inclination, altitude, separation and alert level come from tracking data. Earth's rotation, lighting, satellite size and where the pair sits along the orbit are illustrative. Imagery: NASA. Drag to turn.</p>
+      <p class="g-note">Orbit inclination, altitude, separation and alert level come from tracking data. When online, separation is recomputed every second from the latest public orbits (CelesTrak). Earth's rotation, lighting, satellite size and where the pair sits along the orbit are illustrative. Imagery: NASA. Drag to turn.</p>
     </div>
     <div class="banner real" id="tn-banner"></div>
     <div class="tiles" id="tn-tiles"></div>
@@ -670,7 +670,7 @@ details summary { cursor: pointer; font-weight: 600; }
     function pull() { if (typeof fetch !== 'function') return; Promise.all(IDS.map(function (id) { return fetch('https://celestrak.org/NORAD/elements/gp.php?CATNR=' + id + '&FORMAT=TLE').then(ok).catch(function () { return fetch('/api/tle?catnr=' + id).then(ok); }); }))
       .then(function (tx) { var c = OWN.tle.parse(tx[0]).pop(), g = OWN.tle.parse(tx[1]).pop(), now = Date.now(); if (!c || !g) return; var o = OWN.tle.relative(c, g, now); if (!o) return; sets = { c: c, g: g }; tick(); /* the alert level needs days of history, so it stays the one from the last full catalogue run */ }).catch(function () {}); }
     function tick() { if (!sets) return; var now = Date.now(), o = OWN.tle.relative(sets.c, sets.g, now), d = new Date(now); if (!o) return; live.along = o.along_km; live.range = o.range_km;
-      live.when = 'LIVE · ' + fmtT(now) + ':' + ('0' + d.getUTCSeconds()).slice(-2) + ' UTC · element sets of ' + fmtT(Math.min(sets.c.t, sets.g.t)) + ' (CelesTrak)'; }
+      live.when = 'LIVE ' + fmtT(now).slice(-5) + ':' + ('0' + d.getUTCSeconds()).slice(-2) + ' UTC · orbits of ' + fmtT(Math.min(sets.c.t, sets.g.t)); }
     pull(); setInterval(pull, 30 * 60e3); setInterval(tick, 1000);
     // replay: the ladder run on the real series, one tick an hour
     var rep = null, ri = 0, playing = false;

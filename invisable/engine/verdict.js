@@ -28,8 +28,8 @@ export function verdict(results) {
 export function diagnose(state, fired) {
   const has = id => fired.includes(id)
   if (state === 'trusted') return { cause: null, action: null }
-  if (has('gps_galileo_split')) return { cause: 'GPS is spoofed, Galileo is consistent', action: 'Switched to Galileo only' }
-  if (has('band_jam')) return { cause: 'L1/E1 band is jammed, L5/E5 is clean', action: 'Switched to the clean band' }
+  if (has('gps_galileo_split')) return { cause: 'GPS is spoofed, Galileo is consistent', action: 'Use Galileo positions only' }
+  if (has('band_jam')) return { cause: 'L1/E1 band is jammed, L5/E5 is clean', action: 'Use the clean band (L5/E5)' }
   if (state === 'spoofed') return { cause: has('time_offset') || has('clock_jump') ? 'Replayed or delayed signals: time and position are faked' : 'Faked position',
     action: 'Satellite fixes ignored; holding the last trusted position and network time' }
   if (state === 'jammed') return { cause: has('cn0_collapse') ? 'Jamming: all signals collapsed at once' : has('position_frozen') ? 'Position frozen while the device keeps reporting' : 'Satellite fix lost (jamming or blocked sky)',

@@ -12,7 +12,7 @@ test('attribution: many nearby devices affected = regional; nearby devices fine 
   assert.equal(attribute(at, [rep('a', 'trusted')]).verdict, 'unknown')
   assert.equal(attribute(at, [rep('a', 'jammed', 0.5), rep('b', 'jammed', 0.5)]).verdict, 'unknown') // 55 km away does not count
 })
-test('attribution: a clean reference station nearby makes a lone loss local; a dirty one with others affected makes it regional', () => {
-  assert.equal(attribute(at, [], [{ code: 'SAKI', lat: 54.95, lon: 23.6, state: 'clean' }]).verdict, 'local')
+test('attribution: a clean station alone never blames the vehicle (no witnesses = unknown); a dirty one with others affected makes it regional', () => {
+  assert.equal(attribute(at, [], [{ code: 'SAKI', lat: 54.95, lon: 23.6, state: 'clean' }]).verdict, 'unknown')
   assert.equal(attribute(at, [rep('a', 'jammed')], [{ code: 'SAKI', lat: 54.95, lon: 23.6, state: 'jammed' }]).verdict, 'regional')
 })

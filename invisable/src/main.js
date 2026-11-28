@@ -352,7 +352,7 @@ const STEPS = [
     () => { setMode('real'); showTab('investigate'); serverHasAircraft ? click('show-aircraft') : click('air-csv') }, 'aircraft'],
   ['Aircraft only see interference from high up. On the ground, phones do: a hidden jammer in Kaunas (SIMULATED). The network finds it to within a few hundred metres.',
     () => { if (aircraftE.length) hideAircraft(); setMode('sim'); showTab('alerts'); click('zoom-home'); click('sim-jam') }, 'source'],
-  ['Inside one phone: a cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and says "use Galileo only". EGNOS and L5/E5 give extra independent checks (SIMULATED recording).',
+  ['Inside one phone: a cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and advises "use Galileo only". The L5/E5 band gives an extra independent check (SIMULATED recording).',
     () => { fetch('/api/sim/reset', { method: 'POST' }).catch(() => {}); if (truthE) { viewer.entities.remove(truthE); truthE = null } // the jammer of step 2 leaves the map
       showTab('investigate'); click('demo-log') }, 'analysis'],
   ['A tracked vehicle goes dark while it is moving. Four vehicles nearby still report normally, so this is not the regional interference the aircraft showed in step 1: the verdict is "this vehicle only" and an alarm is raised (SIMULATED).',

@@ -15,7 +15,8 @@ export function attribute({ device, lat, lon, simulated = false }, reports, stat
   const stText = st.length ? ` Station ${st.map(s => `${s.code} ${s.state}`).join(', ')}.` : ''
   if (hit * 2 >= near.length && hit >= 2 || dirty.length && hit * 2 >= near.length)
     return { verdict: 'regional', text: `Regional interference: ${hit} of ${near.length} other devices within ${radiusM / 1000} km also affected.${stText}` }
-  if (near.length >= minOthers || clean.length)
+  // "this vehicle" needs witnesses: a clean station up to 30 km away cannot rule out a source between stations (team research, V3)
+  if (near.length >= minOthers)
     return { verdict: 'local', text: `Local to this vehicle: ${near.length - hit} of ${near.length} other devices within ${radiusM / 1000} km were fine.${stText}` }
-  return { verdict: 'unknown', text: `Not enough other devices nearby to tell (${near.length}).${stText}` }
+  return { verdict: 'unknown', text: `Not enough witnesses to tell: ${near.length} other device(s) within ${radiusM / 1000} km, ${minOthers} needed.${stText}` }
 }

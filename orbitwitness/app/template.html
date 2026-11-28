@@ -668,7 +668,7 @@ details summary { cursor: pointer; font-weight: 600; }
     var sets = null, IDS = [68762, 59103];
     function ok(r) { if (!r.ok) throw 0; return r.text(); }
     function pull() { if (typeof fetch !== 'function') return; Promise.all(IDS.map(function (id) { return fetch('https://celestrak.org/NORAD/elements/gp.php?CATNR=' + id + '&FORMAT=TLE').then(ok).catch(function () { return fetch('/api/tle?catnr=' + id).then(ok); }); }))
-      .then(function (tx) { var c = OWN.tle.parse(tx[0]).pop(), g = OWN.tle.parse(tx[1]).pop(), now = Date.now(); if (!c || !g) return; var o = OWN.tle.relative(c, g, now); if (!o) return; sets = { c: c, g: g }; tick(); })   // the alert level needs days of history, so it stays the one from the last full catalogue run.catch(function () {}); }
+      .then(function (tx) { var c = OWN.tle.parse(tx[0]).pop(), g = OWN.tle.parse(tx[1]).pop(), now = Date.now(); if (!c || !g) return; var o = OWN.tle.relative(c, g, now); if (!o) return; sets = { c: c, g: g }; tick(); /* the alert level needs days of history, so it stays the one from the last full catalogue run */ }).catch(function () {}); }
     function tick() { if (!sets) return; var now = Date.now(), o = OWN.tle.relative(sets.c, sets.g, now), d = new Date(now); if (!o) return; live.along = o.along_km; live.range = o.range_km;
       live.when = 'LIVE · ' + fmtT(now) + ':' + ('0' + d.getUTCSeconds()).slice(-2) + ' UTC · element sets of ' + fmtT(Math.min(sets.c.t, sets.g.t)) + ' (CelesTrak)'; }
     pull(); setInterval(pull, 30 * 60e3); setInterval(tick, 1000);

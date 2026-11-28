@@ -74,10 +74,22 @@ function drawCells(cells) {
     return `<div class="alert ${st}"><b>${LABEL[st]}</b> · ${g.length > 1 ? `${g.length} areas, ` : ''}${aff} of ${dev} devices affected<br><span class="muted">${checks.map(id => NAMES[id] ?? id).join(', ')}</span>${seen.length ? `<br>📷 camera assist: ${seen.join(', ')} seen` : ''}${note ? `<br><span class="muted">🏙 ${note}</span>` : ''}</div>` }).join('')
     : '<p class="muted">No attacks detected.</p>'
 }
+// A phone that was cut off reports late, so its outage is already over when it reaches the map: draw the area striped for 30 minutes
+const past = new Map()
+function drawPast(events) {
+  const recent = events.filter(e => e.cell && Date.now() - e.to < 1800000), keys = new Set(recent.map(e => e.cell))
+  for (const [k, e] of past) if (!keys.has(k)) { viewer.entities.remove(e); past.delete(k) }
+  for (const e of recent) if (!past.has(e.cell)) past.set(e.cell, viewer.entities.add({
+    position: Cesium.Cartesian3.fromDegrees((e.west + e.east) / 2, (e.south + e.north) / 2),
+    label: { text: `${LABEL[e.state] ?? e.state} ${new Date(e.from).toLocaleTimeString()}–${new Date(e.to).toLocaleTimeString()}`, font: '13px sans-serif', showBackground: true,
+      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+    rectangle: { coordinates: Cesium.Rectangle.fromDegrees(e.west, e.south, e.east, e.north), classificationType: Cesium.ClassificationType.BOTH,
+      material: new Cesium.StripeMaterialProperty({ evenColor: Cesium.Color.fromCssColorString(COLORS[e.state] ?? COLORS.jammed).withAlpha(0.55), oddColor: Cesium.Color.TRANSPARENT, repeat: 8 }) } }))
+}
 const stream = new EventSource('/api/stream')
 // Real data is the default view; the simulation is a separate layer you switch to
 let mode = 'real', last = null
-const render = () => { if (!last) return; const l = last[mode]; drawCells(l.cells); drawIntel(l.campaigns, l.alarms); drawSource(l.source); drawStations(l.stations ?? []) }
+const render = () => { if (!last) return; const l = last[mode]; drawCells(l.cells); drawIntel(l.campaigns, l.alarms); drawSource(l.source); drawStations(l.stations ?? []); drawPast(l.events ?? []) }
 function setMode(m) {
   mode = m; document.body.classList.toggle('sim', m === 'sim')
   document.getElementById('mode-real').classList.toggle('on', m === 'real'); document.getElementById('mode-sim').classList.toggle('on', m === 'sim')

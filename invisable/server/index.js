@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'no
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
-import { CellStore, validReport, cellOf } from './cells.js'
+import { CellStore, validReport, cellOf, cellBounds } from './cells.js'
 import { IncidentLog } from './intel.js'
 import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
 import { theftAlarm } from './theft.js'
@@ -57,7 +57,7 @@ const layer = simulated => {
   const st = simulated ? [] : STATIONS // station data is real; never mixed into the simulation
   const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(a => ({ ...a,
     attribution: a.lat != null ? attribute({ device: a.device, lat: a.lat, lon: a.lon, simulated }, store.reports, st) : null }))
-  return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st, events: simulated ? [] : phoneEvents.events }
+  return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st, events: simulated ? [] : phoneEvents.events.map(e => e.cell ? { ...e, ...cellBounds(e.cell) } : e) }
 }
 const snapshot = () => ({ real: layer(false), sim: layer(true) })
 const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`; for (const c of clients) c.write(msg) }

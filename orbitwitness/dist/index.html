@@ -129,8 +129,8 @@ details summary { cursor: pointer; font-weight: 600; } details.adv summary { fon
       <div class="g-head"><span class="g-k">ORBITAL SITUATION</span><span class="pill" id="g-level"></span></div>
       <div class="g-read"><b id="g-sep"></b><span id="g-when"></span></div>
       <p class="g-say" id="g-say"></p>
-      <div class="g-ctl"><button id="g-play" type="button" class="primary">▶ Replay October 2026</button><input type="range" id="g-scrub" min="0" max="1" value="0" aria-label="Replay position" hidden><button id="g-live" type="button" hidden>Back to tonight</button></div>
-      <p class="g-note">Orbit inclination, altitude, separation and alert level come from tracking data. When online, separation is recomputed every second from the latest public orbits (CelesTrak). Earth's rotation, shading and where the pair sits along the orbit are illustrative. Imagery: NASA. Drag to turn.</p>
+      <div class="g-ctl"><button id="g-play" type="button" class="primary">▶ Replay October 2026</button><button id="g-zoom" type="button">Zoom to the satellites</button><input type="range" id="g-scrub" min="0" max="1" value="0" aria-label="Replay position" hidden><button id="g-live" type="button" hidden>Back to tonight</button></div>
+      <p class="g-note">Orbit inclination, altitude, separation and alert level come from tracking data. When online, separation is recomputed every second from the latest public orbits (CelesTrak). Earth's rotation, shading and where the pair sits along the orbit are illustrative. Imagery: NASA. Drag to turn, pinch to zoom.</p>
     </div>
     <div class="banner real" id="tn-banner"></div>
     <div class="tiles" id="tn-tiles"></div>
@@ -1259,7 +1259,7 @@ details summary { cursor: pointer; font-weight: 600; } details.adv summary { fon
     var cv = $('globe'); if (!cv || !FN) return;
     var cx = cv.getContext('2d'), LAND = OWN.land || [], HEX = ['#5b6877', '#edebe4', '#f5a623', '#ff8a3d', '#ff3b4a', '#b3202c'];
     var RE = 6371, ALT = 545, INC = 97.86 * Math.PI / 180, NODE = -0.55;            // sun-synchronous orbit of the pair: 97.86 deg, about 545 km (from tracking data)
-    var yaw = 0.5, tilt = 0.42, spin = 0, phase = 1.1, last = 0, drag = null;
+    var yaw = 0.5, tilt = 0.42, spin = 0, phase = 1.1, last = 0, drag = null, zoom = 1, zt = 1, pts = {}, pinch = 0;
     // day and night textures, read into pixel arrays once loaded; until then the coastline drawing is used
     var TEX = null, off = document.createElement('canvas'), ox = off.getContext('2d');
     if (OWN.tex) { var px = {}, left = 2; ['night', 'day'].forEach(function (n) { var im = new Image(); im.onload = function () { var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var t = c.getContext('2d'); t.drawImage(im, 0, 0);
@@ -1310,10 +1310,12 @@ details summary { cursor: pointer; font-weight: 600; } details.adv summary { fon
       var R = Math.min(w, h) * 0.40, K = (RE + ALT) / RE, i, p, q;
       cx.clearRect(0, 0, w, h);
       var full = h; h -= 84;                                                                                   // the strip under the globe is the separation scale
-      R = Math.min(w, h) * 0.39;
+      R = Math.min(w, h) * 0.39 * zoom;
+      var a0 = proj(orb(phase, K), R, w, h), zf = Math.min(1, (zoom - 1) / 1.5);                                  // zooming in slides the view onto the protected satellite
+      cx.save(); cx.beginPath(); cx.rect(0, 0, w, h); cx.clip(); cx.translate((w / 2 - a0.x) * zf, (h / 2 - a0.y) * zf);
       cx.fillStyle = '#101010'; cx.beginPath(); cx.arc(w / 2, h / 2, R, 0, 7); cx.fill();
       cx.save(); cx.beginPath(); cx.arc(w / 2, h / 2, R, 0, 7); cx.clip();
-      if (TEX) cx.drawImage(sphere(R), w / 2 - R, h / 2 - R, R * 2, R * 2);
+      if (TEX) cx.drawImage(sphere(Math.min(R, 330)), w / 2 - R, h / 2 - R, R * 2, R * 2);
       cx.fillStyle = 'rgba(120,160,190,.22)'; cx.strokeStyle = 'rgba(160,200,230,.35)'; cx.lineWidth = 0.6;
       if (!TEX) LAND.forEach(function (ring) { var any = false; cx.beginPath();
         for (i = 0; i < ring.length; i++) { p = proj(ll(ring[i][0], ring[i][1]), R, w, h);
@@ -1338,6 +1340,21 @@ details summary { cursor: pointer; font-weight: 600; } details.adv summary { fon
         cx.textAlign = lx > 0 ? 'left' : 'right'; cx.font = mono; cx.fillStyle = '#edebe4'; cx.fillText(name, o.x + lx + Math.sign(lx) * 19, o.y - 18); }
       if (near) mark(a, col, pair.other + ' + ' + pair.target, 22, true);                                          // too close to draw apart at this scale; the scale below shows the distance
       else { mark(a, '#edebe4', pair.target, 22, false); mark(b, col, pair.other, b.x < a.x ? -22 : 22, true); }
+      var pa = { x: a.x + (w / 2 - a0.x) * zf, y: a.y + (h / 2 - a0.y) * zf }, pb = { x: b.x + (w / 2 - a0.x) * zf, y: b.y + (h / 2 - a0.y) * zf };
+      cx.restore();
+      // zoomed in: what is publicly known about each satellite. Drawings are schematic and far larger than true scale (a 3 m satellite is invisible at any map scale).
+      var za = Math.max(0, Math.min(1, zoom - 2.5));
+      if (za > 0 && w >= 560) { cx.globalAlpha = za; cx.font = mono; cx.lineWidth = 1;
+        var card = function (x, to, c, title, lines, shape) { var y = h - 150; cx.strokeStyle = c; cx.setLineDash([2, 3]); cx.beginPath(); cx.moveTo(to.x, to.y + 8); cx.lineTo(x + 90, y - 12); cx.stroke(); cx.setLineDash([]);
+          cx.fillStyle = 'rgba(10,10,10,.9)'; cx.fillRect(x, y - 12, 250, 150); cx.strokeStyle = 'rgba(237,235,228,.3)'; cx.strokeRect(x + 0.5, y - 11.5, 250, 150); shape(x + 125, y + 34);
+          cx.textAlign = 'left'; cx.font = '600 12px "IBM Plex Mono", monospace'; cx.fillStyle = c; cx.fillText(title, x + 12, y + 84); cx.font = '500 10px "IBM Plex Mono", monospace'; cx.fillStyle = '#8d8b84'; lines.forEach(function (t, n) { cx.fillText(t, x + 12, y + 100 + n * 13); }); };
+        card(w - 274, pa, '#edebe4', pair.target.toUpperCase() + ' · PROTECTED', ['Radar imaging satellite, ICEYE', 'Antenna 3.2 x 0.4 m (fleet figure)', 'Schematic, not to scale'], function (x, y) {
+          cx.strokeStyle = '#edebe4'; cx.strokeRect(x - 80, y - 8, 160, 16); for (var n = 1; n < 5; n++) { cx.beginPath(); cx.moveTo(x - 80 + n * 32, y - 8); cx.lineTo(x - 80 + n * 32, y + 8); cx.stroke(); }   // five-panel radar antenna
+          cx.strokeRect(x - 15, y + 8, 30, 22); cx.beginPath(); cx.moveTo(x - 80, y - 20); cx.lineTo(x + 80, y - 20); cx.moveTo(x - 80, y - 24); cx.lineTo(x - 80, y - 16); cx.moveTo(x + 80, y - 24); cx.lineTo(x + 80, y - 16); cx.stroke();
+          cx.textAlign = 'center'; cx.fillStyle = '#8d8b84'; cx.font = '500 10px "IBM Plex Mono", monospace'; cx.fillText('3.2 m', x, y - 25); });
+        card(24, near ? pa : pb, col, pair.other.toUpperCase() + ' · FLAGGED', ['Russian military, launched Apr 2026', 'Shape and size: not public', 'Outline is a placeholder'], function (x, y) {
+          cx.strokeStyle = col; cx.setLineDash([4, 4]); cx.strokeRect(x - 28, y - 22, 56, 50); cx.setLineDash([]); cx.textAlign = 'center'; cx.fillStyle = col; cx.font = '600 20px "IBM Plex Mono", monospace'; cx.fillText('?', x, y + 10); });
+        cx.globalAlpha = 1; }
       // separation on a log scale with the three thresholds the alert levels use
       (function scale() {
         var x0 = 28, x1 = w - 28, y = full - 34, X = function (k) { return x0 + (x1 - x0) * (Math.log10(Math.max(0.1, Math.min(10000, k))) + 1) / 5; };
@@ -1358,16 +1375,22 @@ details summary { cursor: pointer; font-weight: 600; } details.adv summary { fon
       $('g-when').textContent = cur.t ? fmtT(cur.t) + ' UTC · replay of real tracking data' : cur.when;
     }
     function frame(ts) { var dt = Math.min(100, ts - last); last = ts;
-      if (!drag) spin += dt * 0.00004; phase = 0.95 + 0.4 * Math.sin(ts / 9000);   // the pair sweeps a visible arc; its place along the orbit is illustrative
+      zoom += (zt - zoom) * Math.min(1, dt * 0.006); if (!drag) spin += dt * 0.00004; phase = 0.95 + 0.4 * Math.sin(ts / 9000);   // the pair sweeps a visible arc; its place along the orbit is illustrative
       if (playing && rep) { ri += dt * 0.012; if (ri >= rep.length - 1) { ri = rep.length - 1; playing = false; $('g-play').textContent = '▶ Replay October 2026'; } cur = rep[Math.floor(ri)]; $('g-scrub').value = Math.floor(ri); }
       draw(); requestAnimationFrame(frame); }
     $('g-play').hidden = !rep;
     $('g-play').onclick = function () { if (!playing && ri >= rep.length - 1) ri = 0; playing = !playing; this.textContent = playing ? '❚❚ Pause' : '▶ Replay October 2026'; $('g-scrub').hidden = $('g-live').hidden = false; cur = rep[Math.floor(ri)]; };
     $('g-scrub').oninput = function () { ri = +this.value; playing = false; $('g-play').textContent = '▶ Replay October 2026'; cur = rep[ri]; };
     $('g-live').onclick = function () { playing = false; cur = live; $('g-scrub').hidden = this.hidden = true; $('g-play').textContent = '▶ Replay October 2026'; };
-    cv.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
-    cv.addEventListener('pointermove', function (e) { if (!drag) return; yaw -= (e.clientX - drag.x) * 0.006; tilt = Math.max(-1.3, Math.min(1.3, tilt + (e.clientY - drag.y) * 0.006)); drag = { x: e.clientX, y: e.clientY }; });
-    cv.addEventListener('pointerup', function () { drag = null; });
+    function setZoom(z) { zt = Math.max(1, Math.min(6, z)); $('g-zoom').textContent = zt > 1.05 ? 'Zoom out' : 'Zoom to the satellites'; }
+    function span() { var k = Object.keys(pts); return k.length === 2 ? Math.hypot(pts[k[0]].x - pts[k[1]].x, pts[k[0]].y - pts[k[1]].y) : 0; }
+    cv.addEventListener('pointerdown', function (e) { pts[e.pointerId] = { x: e.clientX, y: e.clientY }; pinch = span(); drag = pinch ? null : { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', function (e) { if (pts[e.pointerId]) pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (pinch) { var d = span(); if (d) { setZoom(zt * d / pinch); pinch = d; } return; }                        // two fingers: zoom
+      if (!drag) return; yaw -= (e.clientX - drag.x) * 0.006 / zoom; tilt = Math.max(-1.3, Math.min(1.3, tilt + (e.clientY - drag.y) * 0.006 / zoom)); drag = { x: e.clientX, y: e.clientY }; });
+    ['pointerup', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function (e) { delete pts[e.pointerId]; pinch = 0; drag = null; }); });
+    cv.addEventListener('wheel', function (e) { if (!e.ctrlKey) return; e.preventDefault(); setZoom(zt * Math.exp(-e.deltaY * 0.01)); }, { passive: false });   // trackpad pinch or Ctrl+scroll; plain scroll still moves the page
+    $('g-zoom').onclick = function () { setZoom(zt > 1.05 ? 1 : 6); };
     window.addEventListener('resize', function () { size(); draw(); });
     size();
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) draw(); else requestAnimationFrame(frame);

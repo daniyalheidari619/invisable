@@ -3,3 +3,4 @@
 *.3le
 data/raw/
 node_modules/
+__pycache__/

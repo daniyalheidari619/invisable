@@ -57,6 +57,8 @@ node tools/export_real.js other.tle mine.tle > data/real_cosmos2612.js   # rebui
 node build.js                                         # rebuild dist/ after changing engine/ or app/
 ```
 
+**Independent cross-check:** `replay.py` (Python, `pip install sgp4`) recomputes the October 2026 approach from the same two element-set files with separate code: `python replay.py cosmos2612.tle iceye-x36.tle`. It agrees on the coasting forecast (about 390 km a day before arrival), the arrival on 16 Oct and a smallest separation under 1 km.
+
 ## The ladder
 
 | Level | Trigger | Default |

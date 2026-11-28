@@ -105,7 +105,7 @@ function drawIntel(campaigns, alarms) {
     return `<div class="theft"><b>${a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft'}</b> · ${a.device}<br>
     <span class="muted">${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}.</span>
     ${a.attribution ? `<br><b>${a.attribution.verdict === 'regional' ? 'Regional interference' : a.attribution.verdict === 'local' ? 'Local: this vehicle only' : 'Cause unclear'}</b> · <span class="muted">${a.attribution.text}</span>` : ''}
-    ${seen ? `<br>🛰 imagery within 2 km: ${seen}` : ''}<br><span class="muted">Automatic: ${a.attribution?.verdict === 'regional' ? 'logged as regional interference, no action against the vehicle' : a.attribution?.verdict === 'local' ? 'operator alerted, trip segment marked broken (local cause)' : 'operator alerted, cause still unclear'}. Only a police report needs a person.</span></div>` }).join('')
+    ${seen ? `<br>🛰 imagery within 2 km: ${seen}` : ''}<br><span class="muted">Automatic: ${a.attribution?.verdict === 'regional' ? 'logged as regional interference, no action against the vehicle' : a.attribution?.verdict === 'local' ? 'operator alerted, trip segment marked broken (local cause)' : 'operator alerted, cause still unclear'}.</span></div>` }).join('')
 }
 
 // Imagery detections (FlyPix AI export, GeoJSON): what is on the ground near an alarm

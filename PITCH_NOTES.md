@@ -8,6 +8,20 @@ When a vehicle's position goes dark or jumps, inVisable says whether it was the 
 
 That three-way verdict for road freight, delivered as a sealed record, is the part that is ours. Detection and crowd reporting are not new, so we do not claim them.
 
+## The opener (optional, test it on a mentor first)
+
+One still image: a Santa at the wheel of a van, a small jammer on the dashboard. Then, deadpan, 15 seconds:
+
+> "It's December. A man in a red suit loads a van that isn't his and drives off. The van's tracker goes dark. The owner calls the police and hears: 'Probably jamming from across the border. Happens every week here.' Was it? Or was it the fifty-euro jammer in the glovebox? Today nobody can tell. We can."
+
+Closing line: "So: was it Kaliningrad, or was it Santa?"
+
+Rules for it:
+- 15 seconds, no video. A clip costs time and can fail to play.
+- A van of stolen goods, not a bank. Our buyer is freight.
+- A drawn or generated picture of a generic Santa. No real crime photos, no weapons, no film stills.
+- If a mentor looks puzzled in rehearsal, use the sober opener in `invisable/pitch.md`.
+
 ## Suggested slides (3 minutes)
 
 | # | Slide | Say | Show |

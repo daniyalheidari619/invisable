@@ -3,8 +3,11 @@
 CASSINI Hackathon #12, Kaunas · Challenge 1 · RRT local challenge "Jammed, Spoofed, Cut Off: Still Connected".
 Run `npm run demo` on the laptop, press **▶ Demo**, and speak to each step.
 
-**0:00 Hook (before clicking)**
-> "In Lithuania, 'the GPS was jammed' is true almost every day. So when a truck's position goes dark or jumps, nobody can tell Kaliningrad from a 50-euro jammer in the cab. inVisable tells you within seconds which one it was, and signs the proof."
+**0:00 Hook (before clicking) · one still image: a Santa at the wheel of a van, a small jammer on the dashboard**
+> "It's December. A man in a red suit loads a van that isn't his and drives off. The van's tracker goes dark. The owner calls the police and hears: 'Probably jamming from across the border. Happens every week here.' Was it? Or was it the fifty-euro jammer in the glovebox? Today nobody can tell. We can."
+
+Deliver it deadpan, 15 seconds, then straight to the map. Sober fallback if a mentor looks puzzled in rehearsal:
+> "In Lithuania, 'the GPS was jammed' is said almost every day. So when a truck's position goes dark, nobody can tell jamming from across the border from a 50-euro jammer in the cab. inVisable gives one of three answers, region, this vehicle, or not enough witnesses, and signs it."
 
 **0:20 Step 1 · Real attack, 10 Nov 2026**
 > "This is real data. On 10 November, 13 of 151 aircraft over the region reported GPS altitudes kilometres off or impossible speeds. Another 25 stopped updating their position, which can also be a gap in receiver coverage, so we count those separately. Aircraft see interference from far away; a truck on the ground mostly does not, which is why the ground needs its own sensors."
@@ -25,7 +28,7 @@ Run `npm run demo` on the laptop, press **▶ Demo**, and speak to each step.
 > "Cargo thieves often jam the mobile network together with GPS. The common jammers do not cover the band this satellite kit uses, so a short alert still gets out, in minutes, not seconds. It carries the verdict and a short check code; the full signed record follows when the network is back. We transmitted from this kit this weekend."
 
 **2:40 Close**
-> "Buyers: hauliers through tracker makers like Teltonika, and the regulator as a public service. Built this weekend, tested on a real Lithuanian attack day. inVisable: was it Kaliningrad, or was it you?"
+> "Buyers: hauliers through tracker makers like Teltonika, and the regulator as a public service. Built this weekend, tested on a real Lithuanian attack day. So: was it Kaliningrad, or was it Santa?"
 
 ## Words the judging sheet uses
 - **Relevance:** Galileo (second constellation, OSNMA where the phone supports it), EGNOS, Copernicus land cover and Sentinel-2, LitPOS.

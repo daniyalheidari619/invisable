@@ -24,6 +24,7 @@
       const r = document.getElementById('result')
       r.className = 'banner ' + (valid ? 'okbg' : 'badbg')
       r.innerHTML = valid ? '<b>VALID</b><br><span>Signed by inVisable · not modified</span>' : '<b>NOT VALID</b><br><span>Changed, damaged, or not issued by inVisable</span>'
+      if (valid && cert.simulated) r.innerHTML += '<br><span>SIMULATED demo certificate: not evidence of a real trip</span>'
       document.getElementById('details').innerHTML = cert && valid ? `<p><b>${cert.vehicle}</b> · ${cert.trip} · issued ${new Date(cert.issuedAt).toLocaleString()}</p>
         <table>${cert.segments.map(s => `<tr><td>${s.from}–${s.to}</td><td class="${s.verdict}">${s.verdict === 'verified' ? 'signal trusted' : 'signal lost or faked'}</td><td>${(s.reasons || []).join('. ')}</td></tr>`).join('')}</table>` : ''
     }

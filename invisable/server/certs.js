@@ -17,7 +17,9 @@ const { publicKey, privateKey } = loadKey()
 export const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' })
 
 export function makeCertificate(trip, now = new Date()) {
+  // trip is built by the server (from accepted signed reports, or the fixed demo); never pass a client body here
   const body = { issuer: 'inVisable', issuedAt: now.toISOString(), vehicle: String(trip.vehicle), trip: String(trip.trip),
+    ...(trip.simulated ? { simulated: true } : {}),
     segments: trip.segments.map(s => ({ from: s.from, to: s.to, verdict: s.verdict, reasons: s.reasons ?? [] })) }
   return { ...body, signature: sign(null, Buffer.from(canonical(body)), privateKey).toString('base64') }
 }

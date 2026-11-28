@@ -1,0 +1,102 @@
+inVisable backend security fixes, v1
+Branch: security-patch-v1
+Based on the attack tests in sectests/ (13 of 25 checks failed; a FAIL means the attack worked).
+All paths below are relative to invisable/.
+
+Suggested order: 1 -> 4 -> 3 -> 2, then 5-8. Rerun the matching test after each fix.
+
+
+1. Forged X-Forwarded-For lifts all per-network limits (test 6)
+   Where: server/index.js:81, networkOf()
+   Problem: when the connection is from localhost, the server takes the FIRST address in
+   X-Forwarded-For. The client writes that one; the Vite proxy (xfwd: true) appends the real
+   address at the END. 50/50 fake phones accepted, area counted 50 devices.
+   Fix:
+   - Use the address added by the trusted proxy (the last entry), not the first.
+   - Only read the header when a setting says how many proxies to trust, e.g. TRUST_PROXY_HOPS=1
+     on Railway. With no setting, ignore the header and use the connection's own address.
+   - The same setting fixes the opposite problem: all users behind Railway's edge proxy count as
+     one network (only 30 of 40 honest users got through).
+   Most important fix: fixes 2, 3 and 8 depend on per-network limits that can't be faked.
+
+
+2. The server signs any trip it is sent (test 3)
+   Where: server/index.js:125, POST /api/certificate
+   Problem: the request body goes straight to makeCertificate(). A made-up "verified" trip comes
+   back properly signed and passes /api/verify.
+   Fix:
+   - Build the certificate segments on the server from that device's own signed reports, using
+     the state history DeviceEvents already keeps.
+   - Have the phone sign the request; check it with verifySignature(); refuse a device the server
+     has never received reports from.
+   - Sign only what the server itself saw; do not sign the phone's own wording in "reasons".
+
+
+3. Station results can be posted without a login (test 5c)
+   Where: server/index.js:116, POST /api/station
+   Problem: anyone can create a new station (KAUN) or overwrite a real one (SAKI). A fake
+   jammed station makes attribute() answer "regional" for a lone truck.
+   Fix:
+   - Require an admin token (STATION_TOKEN in the environment, sent in an Authorization header).
+   - Remove creating unknown stations, or put it behind the same token.
+   - Don't let a request change a station's lat/lon unless it comes with a RINEX file the server
+     checks itself.
+
+
+4. Unsigned "simulated" reports share theft-alarm state with real ones (test 4c, 4d)
+   Where: server/index.js:101 (lastTrustedCell) and the duplicate-alarm check after it
+   Problem: state is keyed by device ID only, ignoring whether the report is simulated. A
+   simulated report under a real phone's ID suppresses its real theft alarm, and moves its
+   "last trusted area" (Kaunas -> Vilnius).
+   Fix:
+   - Keep separate state for real and simulated (lastTrustedCell and alarm list per layer).
+   - Only accept simulated reports whose device starts with "SIMULATED-" (src/main.js already
+     sends that), so a simulated report can never use a real phone's ID.
+   - Limit how many simulated reports one network can send; today they skip every limit.
+   - /api/sim/reset (index.js:108) has no login either; low risk, it only touches simulated data.
+
+
+5. One phone can turn a countryside area red (test 5a)
+   Where: server/cells.js, CellStore.cells()
+   Problem: an area goes red as soon as one device reports a problem; only dense built-up areas
+   wait for a second device.
+   Fix: an area with fewer than 2 affected devices, from at least 2 different networks, can be
+   amber at most.
+
+
+6. Accomplices on one network can fake a "regional" alibi (test 5b)
+   Where: server/attribution.js:16
+   Problem: every other device nearby is counted, including ones on the vehicle's own network.
+   Fix:
+   - Count at most one device per network, and leave out devices on the vehicle's own network
+     (pass the stored "net" field into attribute()).
+   - Require at least 2 independent networks before answering "regional".
+
+
+7. Areas are shown with a single phone in them (test 7)
+   Where: server/index.js:24 (MIN_DEVICES default 1), server/theft.js
+   Fix:
+   - Default MIN_DEVICES to at least 3; set it to 1 only for the demo.
+   - Public alarms show the full device ID; shorten it in public output, as DeviceEvents does.
+
+
+8. Replay memory is wiped at 100,000 devices (test 2 --eviction, not run yet)
+   Where: server/signing.js:22
+   Problem: all memory is cleared at once, so every old report can be replayed once.
+   Fix: remove each device after the 30-minute report-age limit (maxAgeMs) instead of clearing
+   everything; older reports are refused as too old anyway. Same fix for the cleanup in
+   server/events.js.
+
+
+9. Smaller fixes not covered by the tests
+   - /api/osnma accepts uploads up to 100 MB and starts a Python process that runs up to 5 min,
+     for anyone. Add a size limit, a per-network request limit and one job at a time.
+   - Certificate links (issued) keep the last 500 in memory, so new certificates push older links
+     out. Add a per-network request limit.
+
+
+Before starting
+   - Test path: the code moved to invisable/invisable/. The tests' default REPO=../invisable now
+     points at the repository root. Run them from the root with REPO=$PWD/invisable, or update
+     the default in sectests/lib.mjs.
+   - The branch has dist/ files staged at the repository root; check you meant to commit them.

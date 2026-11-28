@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process'
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { CellStore, validReport, cellOf } from './cells.js'
 import { IncidentLog } from './intel.js'
 import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
@@ -18,12 +18,20 @@ import { parseCsv, analyseAircraft, locateSourcesFromAircraft, fromStateVectors 
 import { readdirSync } from 'node:fs'
 import { STATIONS } from './stations.js'
 import { attribute } from './attribution.js'
-import { DeviceEvents } from './events.js'
+import { DeviceEvents, DeviceHistory } from './events.js'
+import { RateLimit } from './limits.js'
+import { verifySignature } from '../engine/sign.js'
 
 const PORT = +process.env.PORT || 8787
-const store = new CellStore({ minDevices: +process.env.MIN_DEVICES || 1 })
-const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], lastTrustedCell = new Map(), verifier = new ReportVerifier()
-const clients = new Set(), phoneEvents = new DeviceEvents(), issued = new Map()
+// MIN_DEVICES: a real area is shown only once this many devices reported there (privacy). Set MIN_DEVICES=1 for a demo with one phone.
+const store = new CellStore({ minDevices: process.env.MIN_DEVICES ? Math.max(1, +process.env.MIN_DEVICES || 1) : 3 })
+const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], verifier = new ReportVerifier()
+// real and simulated theft-alarm state never mix: a simulated report cannot change a real vehicle's alarm
+const lastTrustedCell = { real: new Map(), sim: new Map() }
+const clients = new Set(), phoneEvents = new DeviceEvents(), history = new DeviceHistory(), issued = new Map()
+const limits = { sim: new RateLimit(600, 600000), cert: new RateLimit(20, 3600000), osnma: new RateLimit(5, 3600000) }
+let osnmaBusy = false
+const remember = (map, k, v, max = 100000) => { map.delete(k); map.set(k, v); if (map.size > max) map.delete(map.keys().next().value) }
 // Real aircraft (OpenSky state vectors, CSV kept out of git in data/raw/). Analysed once at start.
 const aircraftFile = process.env.OPENSKY_CSV || (existsSync('data/raw') && readdirSync('data/raw').filter(f => /^opensky.*\.csv$/.test(f)).map(f => join('data/raw', f))[0])
 const withEstimates = (file, rows) => { const a = analyseAircraft(rows); return { file, aircraft: a, estimates: locateSourcesFromAircraft(a) } }
@@ -49,8 +57,9 @@ const layer = simulated => {
   const source = cells.some(c => c.state === 'jammed') ? locateSource(cells.map(c => ({ lat: (c.south + c.north) / 2, lon: (c.west + c.east) / 2,
     devices: c.devices, affected: c.state === 'jammed' ? c.affected : 0 }))) : null
   const st = simulated ? [] : STATIONS // station data is real; never mixed into the simulation
-  const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(a => ({ ...a,
-    attribution: a.lat != null ? attribute({ device: a.device, lat: a.lat, lon: a.lon, simulated }, store.reports, st) : null }))
+  // public output: no network id, and only a short device id for real phones
+  const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(({ net, ...a }) => ({ ...a, device: simulated ? a.device : a.device.slice(0, 6),
+    attribution: a.lat != null ? attribute({ device: a.device, lat: a.lat, lon: a.lon, net, simulated }, store.reports, st) : null }))
   return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st, events: simulated ? [] : phoneEvents.events }
 }
 const snapshot = () => ({ real: layer(false), sim: layer(true) })
@@ -77,15 +86,34 @@ function osnmaCheck(text, chipset, cb) {
   })
 }
 
-// Coarse, hashed network id (IPv4 /24, IPv6 /48). Behind the dev proxy the real address is in X-Forwarded-For.
+// The client's address. Each proxy APPENDS the address it saw to X-Forwarded-For, so only the last entries are
+// trustworthy; the first ones are written by the client. TRUST_PROXY_HOPS = how many proxies sit in front of this
+// server (Railway: 1). Unset: 1 for connections from this machine (the Vite dev proxy), 0 for everything else.
+const TRUST_HOPS = process.env.TRUST_PROXY_HOPS
+function clientIp(req) {
+  const remote = req.socket.remoteAddress ?? ''
+  const hops = TRUST_HOPS ? Math.max(0, parseInt(TRUST_HOPS, 10) || 0) : /^(::1|127\.|::ffff:127\.)/.test(remote) ? 1 : 0
+  if (!hops) return remote
+  const chain = [...String(req.headers['x-forwarded-for'] ?? '').split(',').map(x => x.trim()).filter(Boolean), remote]
+  return chain[chain.length - 1 - hops] ?? chain[0]
+}
+// Coarse, hashed network id (IPv4 /24, IPv6 /48).
 function networkOf(req) {
-  const local = /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress ?? '')
-  const ip = (local && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || ''
+  const ip = clientIp(req)
   const v4 = ip.replace(/^::ffff:/, '').match(/^(\d+\.\d+\.\d+)\./)
   const prefix = v4 ? v4[1] : ip.split(':').slice(0, 3).join(':')
   return createHash('sha256').update(prefix).digest('hex').slice(0, 12)
 }
 
+const STATION_TOKEN = process.env.STATION_TOKEN || ''
+const digest = v => createHash('sha256').update(String(v)).digest()
+const tokenOk = header => !!STATION_TOKEN && timingSafeEqual(digest(header ?? ''), digest(`Bearer ${STATION_TOKEN}`))
+// shortcut: last 500 certificate links in memory, lost on restart; use a database for real use
+function issue(res, cert) {
+  const id = createHash('sha256').update(cert.signature).digest('hex').slice(0, 10)
+  issued.set(id, cert); if (issued.size > 500) issued.delete(issued.keys().next().value)
+  res.setHeader('x-cert-id', id); json(res, cert)
+}
 const json = (res, v, code = 200) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(v)) }
 
 export const server = http.createServer((req, res) => {
@@ -93,27 +121,41 @@ export const server = http.createServer((req, res) => {
   if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Headers', 'content-type'); return res.end() }
   if (req.method === 'POST' && req.url === '/api/report') return readJson(req, async r => {
     if (!validReport(r)) return json(res, { error: 'invalid report' }, 400)
-    // simulated demo reports go only to the simulation layer; real reports must be signed, fresh and not replayed
-    const net = networkOf(req)
-    if (r.simulated !== true) { const why = await verifier.check(r, Date.now(), net); if (why) return json(res, { error: why }, why.startsWith('too') ? 429 : 401) }
-    store.add(r, r.simulated === true ? Date.now() : Math.min(r.t, Date.now()), net) // queued reports keep the time they were measured
-    if (r.simulated !== true) phoneEvents.add(r, Math.min(r.t, Date.now()))
-    if (r.state === 'trusted') lastTrustedCell.set(r.device, cellOf(r.lat, r.lon))
-    const alarm = theftAlarm(r, lastTrustedCell.get(r.device))
-    if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push({ ...alarm, simulated: r.simulated === true })
+    // simulated demo reports go only to the simulation layer, under SIMULATED-… ids that no real phone can have
+    // (real ids are derived from the signing key); real reports must be signed, fresh and not replayed
+    const net = networkOf(req), sim = r.simulated === true
+    if (sim) {
+      if (!/^SIMULATED-/.test(r.device)) return json(res, { error: 'simulated reports need a SIMULATED- device id' }, 400)
+      if (!limits.sim.hit(net)) return json(res, { error: 'too many simulated reports from this network' }, 429)
+    } else { const why = await verifier.check(r, Date.now(), net); if (why) return json(res, { error: why }, why.startsWith('too') ? 429 : 401) }
+    const t = sim ? Date.now() : Math.min(r.t, Date.now()) // queued reports keep the time they were measured
+    store.add(r, t, net)
+    const trusted = lastTrustedCell[sim ? 'sim' : 'real']
+    if (r.state === 'trusted') remember(trusted, r.device, cellOf(r.lat, r.lon))
+    const alarm = theftAlarm(r, trusted.get(r.device))
+    if (alarm && !alarms.some(a => a.device === alarm.device && a.simulated === sim)) {
+      alarms.push({ ...alarm, simulated: sim, net: sim ? null : net })
+      if (alarms.length > 1000) alarms.splice(alarms.findIndex(a => a.simulated === sim), 1)
+    }
+    const attribution = r.state !== 'trusted' && !sim ? attribute({ device: r.device, lat: r.lat, lon: r.lon, net }, store.reports, STATIONS) : null
+    if (!sim) { phoneEvents.add(r, t); history.add(r, t, attribution?.text) }
     broadcast()
-    json(res, { ok: true, attribution: r.state !== 'trusted' && r.simulated !== true ? attribute({ device: r.device, lat: r.lat, lon: r.lon }, store.reports, STATIONS) : null })
+    json(res, { ok: true, attribution })
   })
   // Start the guided demo from a clean simulation; real reports, alarms and incidents are untouched
   if (req.method === 'POST' && req.url === '/api/sim/reset') {
     store.reports = store.reports.filter(r => !r.simulated)
     for (let i = alarms.length - 1; i >= 0; i--) if (alarms[i].simulated) alarms.splice(i, 1)
-    for (const d of lastTrustedCell.keys()) if (d.startsWith('SIMULATED')) lastTrustedCell.delete(d)
+    lastTrustedCell.sim.clear()
     intel.sim = new IncidentLog()
     broadcast(); return json(res, { ok: true })
   }
   // A reference station's verdict, worked out in the browser from its RINEX file (engine/rinex.js)
+  // Station results change the "regional or you?" answer for real vehicles, so only an operator holding
+  // STATION_TOKEN may post them (Authorization: Bearer <token>). Without STATION_TOKEN the endpoint is off.
   if (req.method === 'POST' && req.url === '/api/station') return readJson(req, s => {
+    if (!STATION_TOKEN) return json(res, { error: 'station uploads are disabled on this server (no STATION_TOKEN set)' }, 403)
+    if (!tokenOk(req.headers.authorization)) return json(res, { error: 'station token required' }, 401)
     const ok = s && typeof s.code === 'string' && s.code.length <= 9 && ['clean', 'jammed', 'unknown'].includes(s.state) && Array.isArray(s.periods)
     if (!ok) return json(res, { error: 'invalid station result' }, 400)
     let st = STATIONS.find(x => x.code === s.code.toUpperCase())
@@ -122,18 +164,41 @@ export const server = http.createServer((req, res) => {
       Number.isFinite(s.lat) && Number.isFinite(s.lon) ? { lat: s.lat, lon: s.lon, approximate: false } : {})
     broadcast(); json(res, { ok: true, station: st })
   })
-  if (req.method === 'POST' && req.url === '/api/certificate') return readJson(req, t => {
-    if (!t || !Array.isArray(t.segments) || !t.segments.length || t.segments.length > 100) return json(res, { error: 'trip needs 1 to 100 segments' }, 400)
-    const cert = makeCertificate(t), id = createHash('sha256').update(cert.signature).digest('hex').slice(0, 10)
-    issued.set(id, cert); if (issued.size > 500) issued.delete(issued.keys().next().value) // shortcut: last 500 in memory, lost on restart; use a database for real use
-    res.setHeader('x-cert-id', id); json(res, cert)
+  // A phone's signal record. The request only proves which phone is asking (signed with its session key, fresh);
+  // every segment comes from the signed reports this server accepted from that phone. Nothing in the body is signed.
+  if (req.method === 'POST' && req.url === '/api/certificate') return readJson(req, async q => {
+    if (!limits.cert.hit(networkOf(req))) return json(res, { error: 'too many certificates from this network' }, 429)
+    if (!q || q.kind !== 'certificate' || !Number.isFinite(q.t) || Math.abs(Date.now() - q.t) > 120000 || !(await verifySignature(q)))
+      return json(res, { error: 'send a fresh certificate request signed with the phone key' }, 401)
+    const periods = history.periods(q.device)
+    if (!periods.length) return json(res, { error: 'no reports from this phone yet' }, 404)
+    const hms = t => new Date(t).toISOString().slice(11, 19)
+    issue(res, makeCertificate({ vehicle: `Phone ${q.device.slice(0, 6)}`, trip: `Signal record ${new Date(periods[0].from).toISOString().slice(0, 10)} (times UTC)`,
+      segments: periods.map(p => ({ from: hms(p.from), to: hms(p.to), verdict: p.state === 'trusted' ? 'verified' : 'broken',
+        reasons: p.state === 'trusted' ? [] : [p.state, ...p.fired, ...(p.attribution ? [p.attribution] : [])] })) }))
   })
+  // The dashboard demo: a fixed, clearly marked SIMULATED trip. The client chooses nothing in it.
+  if (req.method === 'POST' && req.url === '/api/certificate/demo') {
+    if (!limits.cert.hit(networkOf(req))) return json(res, { error: 'too many certificates from this network' }, 429)
+    const attr = alarms.filter(a => a.simulated && a.lat != null).map(a => attribute({ device: a.device, lat: a.lat, lon: a.lon, simulated: true }, store.reports, [])).at(-1)
+    return issue(res, makeCertificate({ simulated: true, vehicle: 'SIMULATED LT-482', trip: 'Kaunas depot to Garliava (SIMULATED demo, not evidence)', segments: [
+      { from: '22:05', to: '02:13', verdict: 'verified' },
+      { from: '02:14', to: '02:31', verdict: 'broken', reasons: ['jamming signature', 'GNSS lost while moving', ...(attr ? [attr.text] : [])] },
+      { from: '02:31', to: '02:40', verdict: 'verified' }] }))
+  }
   if (req.method === 'GET' && req.url.startsWith('/api/certificate/')) { const c = issued.get(req.url.split('/').pop()); return c ? json(res, c) : json(res, { error: 'unknown or expired certificate link' }, 404) }
   if (req.method === 'POST' && req.url === '/api/verify') return readJson(req, c => json(res, { valid: !!c && verifyCertificate(c) }))
+  // OSNMA runs a Python process for minutes: one job at a time, a few per network per hour, OSNMA_MAX_MB per upload
   if (req.method === 'POST' && req.url.startsWith('/api/osnma')) {
-    let body = ''
-    req.on('data', c => { body += c; if (body.length > 100e6) req.destroy() })
-    return req.on('end', () => osnmaCheck(body, new URL(req.url, 'http://x').searchParams.get('chipset'), (v, code) => json(res, v, code)))
+    if (osnmaBusy) return json(res, { error: 'another OSNMA check is running, try again in a few minutes' }, 503)
+    if (!limits.osnma.hit(networkOf(req))) return json(res, { error: 'too many OSNMA checks from this network' }, 429)
+    const max = (+process.env.OSNMA_MAX_MB || 50) * 1e6
+    if (+req.headers['content-length'] > max) return json(res, { error: `file larger than ${max / 1e6} MB` }, 413)
+    osnmaBusy = true
+    let body = '', tooBig = false, started = false
+    req.on('data', c => { if (tooBig) return; body += c; if (body.length > max) { tooBig = true; body = ''; json(res, { error: `file larger than ${max / 1e6} MB` }, 413); req.destroy() } })
+    req.on('close', () => { if (!started) osnmaBusy = false }) // upload aborted or refused: no job was started
+    return req.on('end', () => { if (tooBig) return; started = true; osnmaCheck(body, new URL(req.url, 'http://x').searchParams.get('chipset'), (v, code) => { osnmaBusy = false; json(res, v, code) }) })
   }
   if (req.url === '/api/public-key') { res.setHeader('content-type', 'text/plain'); return res.end(publicKeyPem) }
   if (req.url === '/api/cells') return json(res, snapshot())

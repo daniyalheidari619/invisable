@@ -143,6 +143,8 @@ async function guidedDemo() {
   await wait(4000); cap.hidden = true; btn.disabled = false
 }
 document.getElementById('guided').onclick = guidedDemo
+// Deep link for the backup recording: /?autodemo=1 runs the guided demo on load.
+if (new URLSearchParams(location.search).get('autodemo')) setTimeout(guidedDemo, 1500)
 
 // Module 6: check an Android GnssLogger recording second by second
 import { parseGnssLogger } from '../engine/gnsslogger.js'

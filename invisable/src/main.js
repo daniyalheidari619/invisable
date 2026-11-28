@@ -81,7 +81,7 @@ function drawPast(events) {
   for (const [k, e] of past) if (!keys.has(k)) { viewer.entities.remove(e); past.delete(k) }
   for (const e of recent) if (!past.has(e.cell)) past.set(e.cell, viewer.entities.add({
     position: Cesium.Cartesian3.fromDegrees((e.west + e.east) / 2, (e.south + e.north) / 2),
-    label: { text: `${LABEL[e.state] ?? e.state} ${new Date(e.from).toLocaleTimeString()}–${new Date(e.to).toLocaleTimeString()}`, font: '13px sans-serif', showBackground: true,
+    label: { text: `${e.state === 'jammed' ? 'Signal lost' : LABEL[e.state] ?? e.state} ${new Date(e.from).toLocaleTimeString()}–${new Date(e.to).toLocaleTimeString()}`, font: '13px sans-serif', showBackground: true,
       heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY },
     rectangle: { coordinates: Cesium.Rectangle.fromDegrees(e.west, e.south, e.east, e.north), classificationType: Cesium.ClassificationType.BOTH,
       material: new Cesium.StripeMaterialProperty({ evenColor: Cesium.Color.fromCssColorString(COLORS[e.state] ?? COLORS.jammed).withAlpha(0.55), oddColor: Cesium.Color.TRANSPARENT, repeat: 8 }) } }))
@@ -111,7 +111,7 @@ function drawIntel(campaigns, alarms) {
   lastAlarms = alarms
   const ev = last?.[mode]?.events ?? [], hms = t => new Date(t).toLocaleTimeString()
   document.getElementById('events').innerHTML = ev.length ? '<h3 style="margin-top:12px">Recent phone events</h3>' + [...ev].reverse().map(e =>
-    `<div class="alert ${e.state}"><b>Phone ${e.device}… ${LABEL[e.state] ?? e.state}</b> · ${hms(e.from)}–${hms(e.to)} (${Math.round((e.to - e.from) / 1000)} s)${e.late ? '<br><span class="muted">reports were saved on the phone and arrived after it reconnected</span>' : ''}</div>`).join('') : ''
+    `<div class="alert ${e.state}"><b>Phone ${e.device}… ${e.state === 'jammed' ? 'Signal lost (jamming or blocked sky)' : LABEL[e.state] ?? e.state}</b> · ${hms(e.from)}–${hms(e.to)} (${Math.round((e.to - e.from) / 1000)} s)${e.late ? '<br><span class="muted">reports were saved on the phone and arrived after it reconnected</span>' : ''}</div>`).join('') : ''
   document.getElementById('alarms').innerHTML = alarms.map(a => {
     const seen = a.lat != null && detections.length && (!simDetections || mode === 'sim') ? Object.entries(nearby(detections, a)).map(([k, n]) => `${n} ${k}`).join(', ') : ''
     return `<div class="theft"><b>${a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft'}</b> · ${a.device}<br>
@@ -356,7 +356,7 @@ const STEPS = [
     () => { showTab('alerts'); click('sim-waste') }, 'alarms'],
   ['Proof, not just alerts: a signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',
     () => { showTab('evidence'); click('make-cert') }, 'cert-out'],
-  ['The attacker owns the radio spectrum, so the proof travels over light: fibre between LitPOS stations and laser links via satellite. In the model that just opened, jam the radio and the laser path still delivers every signed verdict (concept model, not flight hardware).',
+  ['If the thief also jams the mobile network, a short alert still leaves by satellite: the common theft jammers do not cover the band the Kinéis kit uses. We transmitted one this weekend. The model that just opened shows the fixed-network version: fibre and laser links between stations and satellites, not from trucks (concept model).',
     () => window.open('/optical.html?jam=1', '_blank'), 'cert-out'],
 ]
 // bring the card the caption talks about into view once the step has drawn it

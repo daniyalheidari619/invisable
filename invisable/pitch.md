@@ -15,8 +15,8 @@ Run `npm run demo` on the laptop, press **▶ Demo**, and speak to each step.
 **1:10 Step 3 · Galileo (simulated recording)**
 > "Inside one phone: a cheap spoofer fakes GPS, but Galileo stays consistent. We turn amber and say 'use Galileo only'. EGNOS and the L5/E5 band are extra independent checks, and Copernicus land cover keeps a single phone between tall buildings from raising a false alarm."
 
-**1:35 Step 4 · A truck goes dark (simulated)**
-> "A hazardous-waste truck switches on a jammer to dump illegally. Four other vehicles nearby are fine, so the verdict is 'local: this vehicle only'. AI on aerial imagery shows what is on the ground there."
+**1:35 Step 4 · A vehicle goes dark (simulated)**
+> "Now one tracked vehicle goes dark while moving. In step 1 the aircraft showed a whole region affected. Here four vehicles nearby still report normally, so the verdict is 'this vehicle only': a jammer on board or a tracker tampered with. Silence from one vehicle is itself the evidence."
 
 **2:00 Step 5 · Proof**
 > "Detection is not enough. Every trip gets a signed certificate that says when tracking broke and why. Change one character and verification fails. Campaigns go to the national CERT as STIX threat intelligence."

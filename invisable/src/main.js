@@ -163,16 +163,13 @@ document.getElementById('sim-spoof').onclick = async () => { // same fake point 
   await simulateArea(AREAS[1], 'S', 'spoofed', ['cn0_uniform', 'doppler_range'], sea)
   await simulateArea(AREAS[2], 'T', 'spoofed', ['cn0_uniform', 'clock_jump'], { lat: 55.2505, lon: 20.4008 })
 }
-// hazardous-waste truck switches on a jammer near a forest (illegal dumping); imagery shows what is there
+// a tracked vehicle goes dark while vehicles around it keep a clean signal
 const DUMP = { lat: 54.9585, lon: 23.8010 }
 document.getElementById('sim-waste').onclick = async () => {
   // other fleet vehicles passing nearby keep a clean signal: evidence that the loss is this truck, not regional interference
   await Promise.all([0, 1, 2, 3].map(i => post({ device: `SIMULATED-FLEET-${i}`, lat: DUMP.lat + (i - 1.5) * 0.004, lon: DUMP.lon + (i % 2 ? 0.006 : -0.006), state: 'trusted', fired: [] })))
-  await post({ device: 'SIMULATED-WASTE-TRUCK-LT219', ...DUMP, state: 'trusted', fired: [], vehicle: true, moving: false, cargo: 'hazardous waste' })
-  await post({ device: 'SIMULATED-WASTE-TRUCK-LT219', lat: DUMP.lat + .0006, lon: DUMP.lon + .0009, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true, cargo: 'hazardous waste' })
-  const r = (dx, dy) => [DUMP.lon + dx, DUMP.lat + dy]
-  showDetections(parseDetections({ features: [['truck', .002, .001], ['truck', .0034, .0016], ['waste pile', .004, -.002], ['waste pile', .0058, -.0012], ['excavator', .0044, -.0034]]
-    .map(([c, dx, dy]) => ({ geometry: { type: 'Point', coordinates: r(dx, dy) }, properties: { class: c } })) }), 'SIMULATED imagery detections')
+  await post({ device: 'SIMULATED-TRUCK-LT219', ...DUMP, state: 'trusted', fired: [], vehicle: true, moving: false })
+  await post({ device: 'SIMULATED-TRUCK-LT219', lat: DUMP.lat + .0006, lon: DUMP.lon + .0009, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true })
   viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(DUMP.lon + .003, DUMP.lat - .012, 1500), orientation: { pitch: Cesium.Math.toRadians(-40) } })
 }
 document.getElementById('sim-theft').onclick = async () => {
@@ -358,7 +355,7 @@ const STEPS = [
   ['Inside one phone: a cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and says "use Galileo only". EGNOS and L5/E5 give extra independent checks (SIMULATED recording).',
     () => { fetch('/api/sim/reset', { method: 'POST' }).catch(() => {}); if (truthE) { viewer.entities.remove(truthE); truthE = null } // the jammer of step 2 leaves the map
       showTab('investigate'); click('demo-log') }, 'analysis'],
-  ['A hazardous-waste truck switches on a jammer to dump illegally. Its tracker goes dark, inVisable raises an alarm, and AI on aerial imagery (trained on DestinE GeoAI) shows what is on the ground there (SIMULATED).',
+  ['A tracked vehicle goes dark while it is moving. Four vehicles nearby still report normally, so this is not the regional interference the aircraft showed in step 1: the verdict is "this vehicle only" and an alarm is raised (SIMULATED).',
     () => { showTab('alerts'); click('sim-waste') }, 'alarms'],
   ['Proof, not just alerts: a signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',
     () => { showTab('evidence'); click('make-cert') }, 'cert-out'],

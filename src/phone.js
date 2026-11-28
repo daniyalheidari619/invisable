@@ -1,4 +1,5 @@
-import { impossibleJump, motionMismatch, bridge } from '../engine/checks.js'
+import { impossibleJump, motionMismatch, bridge, satellitesLost } from '../engine/checks.js'
+import qrcode from 'qrcode-generator'
 import { verdict } from '../engine/verdict.js'
 import { newDeviceKey, signReport } from '../engine/sign.js'
 
@@ -7,7 +8,9 @@ let key = null, seq = 0 // new key every session: reports cannot be linked over 
 const fixes = [], accel = []
 let lastFixAt = 0, goodAccuracy = null, lastTrusted = null, failures = 0
 const $ = id => document.getElementById(id)
-const TEXT = { trusted: 'GPS trusted', uncertain: 'uncertain', jammed: 'GPS jammed', spoofed: 'GPS faked' }
+const TEXT = { trusted: 'You’re trusted', uncertain: 'Check needed', jammed: 'Signal lost', spoofed: 'Position faked' }
+const history = [] // what happened on this phone, for the proof: [{ state, from, cause, attr }]
+let attribution = null
 const outbox = [], showCamAlways = new URLSearchParams(location.search).has('camera')
 let seen = [], stopCam = null // signed reports waiting for the network (RRT: "assume the network is down")
 
@@ -16,7 +19,9 @@ async function flush() {
   while (outbox.length) {
     const res = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(outbox[0]) })
     if (res.status >= 500) throw new Error('server down') // keep it for later
-    sent = res.ok ? `Report sent ${new Date().toLocaleTimeString()}` : `Server refused the report: ${(await res.json().catch(() => ({}))).error ?? res.status}`
+    const body = await res.json().catch(() => ({}))
+    if (res.ok) attribution = body.attribution
+    sent = res.ok ? `Report sent ${new Date().toLocaleTimeString()}` : `Server refused the report: ${body.error ?? res.status}`
     outbox.shift() // sent, or rejected for good (4xx): never retry a rejected report forever
   }
 }
@@ -33,12 +38,9 @@ function evaluate() {
   const now = Date.now(), last = fixes.at(-1)
   const lostFor = lastFixAt ? (now - lastFixAt) / 1000 : 0
   const lost = failures >= 2 && lostFor > 10
-  const accuracyBad = last && goodAccuracy && last.accuracyM > Math.max(100, goodAccuracy * 5)
-  // Satellite fixes carry an altitude; Wi-Fi / cell-tower fixes do not. Altitude gone on the last 3 fixes = satellites lost,
-  // the phone is only guessing from the network (this is what happens in a metal box near a Wi-Fi router).
-  const networkOnly = fixes.length >= 6 && fixes.slice(-3).every(f => f.alt == null) && fixes.slice(0, -3).some(f => f.alt != null)
+  const gone = satellitesLost(fixes, goodAccuracy)
   const results = [
-    { id: 'fix_lost', fired: lost || !!accuracyBad || networkOnly, detail: lost ? `no position for ${Math.round(lostFor)} s` : accuracyBad ? `accuracy fell to ${Math.round(last.accuracyM)} m` : networkOnly ? 'satellite fix lost, network position only' : '' },
+    { id: 'fix_lost', fired: lost || gone.fired, detail: lost ? `no position for ${Math.round(lostFor)} s` : gone.detail },
     impossibleJump(fixes), motionMismatch(fixes, stillSeconds()),
   ]
   return verdict(results)
@@ -54,8 +56,19 @@ async function tick() {
   }
   const v = evaluate(), where = v.state === 'trusted' ? fixes.at(-1) : lastTrusted // report from the last trusted position during an attack
   const moving = stillSeconds() === 0 && accel.length > 20
-  $('dot').className = v.state; $('dot').textContent = TEXT[v.state]
-  $('light').className = v.light; $('light').textContent = v.text + (v.cause ? ` · ${v.cause}. ${v.action}.` : '')
+  document.body.className = v.state; $('dot').textContent = TEXT[v.state]
+  if (v.state === 'trusted') attribution = null
+  // the sentence that matters to the person holding the phone: is it me, or everyone here?
+  $('light').textContent = v.state === 'trusted' ? 'Position and time check out.'
+    : attribution?.verdict === 'regional' ? `It’s not you. ${attribution.text}`
+    : attribution?.verdict === 'local' ? `Only this device. ${attribution.text}`
+    : `${v.cause}. Nobody else nearby to compare with yet.`
+  $('action').textContent = v.action ? `${v.action}.` : ''
+  const lastFix = fixes.at(-1)
+  $('diag').textContent = `accuracy ${Math.round(lastFix.accuracyM)} m · altitude ${lastFix.alt == null ? 'no' : 'yes'} · last fix ${Math.round((Date.now() - lastFixAt) / 1000)} s ago`
+  if (history.at(-1)?.state !== v.state) history.push({ state: v.state, from: Date.now(), cause: v.cause })
+  if (attribution) history.at(-1).attr = attribution.text
+  $('proof').hidden = false
   const b = v.state === 'trusted' ? null : bridge(lastTrusted, Date.now(), moving)
   $('bridge').textContent = b ? `Estimated position: last trusted fix ${b.ageS} s ago, within about ${b.radiusM} m` : ''
   $('why').textContent = v.results.filter(r => r.fired).map(r => r.detail).join(' · ') || 'All checks pass.'
@@ -83,8 +96,9 @@ $('start').onclick = async () => {
   // which would look like a lost fix.) Repeated timeouts = signal really lost, e.g. phone in a metal tin.
   const onFix = p => {
     lastFixAt = Date.now(); failures = 0; geoError = null
-    const f = { t: p.timestamp, lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy, alt: p.coords.altitude }
-    if (!fixes.length || f.t !== fixes.at(-1).t) { fixes.push(f); if (fixes.length > 120) fixes.shift() }
+    // every answer is kept, also a repeated one: a phone that keeps handing back the same old fix has lost its satellites
+    const f = { t: Date.now(), stamp: p.timestamp, lat: p.coords.latitude, lon: p.coords.longitude, accuracyM: p.coords.accuracy, alt: p.coords.altitude }
+    fixes.push(f); if (fixes.length > 120) fixes.shift()
     if (f.accuracyM < 50) goodAccuracy = goodAccuracy ? Math.min(goodAccuracy, f.accuracyM) : f.accuracyM
   }
   const poll = () => navigator.geolocation.getCurrentPosition(onFix, e => { failures++; geoError = e }, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 })
@@ -101,4 +115,19 @@ $('cam-btn').onclick = async () => {
     stopCam = await startCamera($('cam-video'), $('cam-canvas'), i => { seen = i.seen; $('cam-info').textContent = `${i.ms} ms per frame · seen: ${i.seen.join(', ') || 'no equipment'} · people are blacked out` })
     $('cam-btn').textContent = 'Stop camera'
   } catch (e) { $('cam-info').textContent = `Camera unavailable: ${e.message}` }
+}
+
+// Proof: a signed record of what this phone saw, with a QR code anyone can scan to check it
+$('proof').onclick = async () => {
+  const hms = t => new Date(t).toLocaleTimeString([], { hour12: false })
+  const segments = history.slice(-100).map((h, i, a) => ({ from: hms(h.from), to: hms(a[i + 1]?.from ?? Date.now()), verdict: h.state === 'trusted' ? 'verified' : 'broken',
+    reasons: [h.cause, h.attr].filter(Boolean) }))
+  $('proof-out').textContent = 'Signing…'
+  try {
+    const res = await fetch('/api/certificate', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ vehicle: `Phone ${key.device.slice(0, 6)}`, trip: `Signal record ${new Date().toLocaleDateString()}`, segments }) })
+    const url = `${location.origin}/verify.html?id=${res.headers.get('x-cert-id')}`, q = qrcode(0, 'M')
+    q.addData(url); q.make()
+    $('proof-out').innerHTML = `<div class="qr">${q.createSvgTag({ cellSize: 5, margin: 3 })}</div><p>Scan to check this record: ${segments.length} period(s), ${segments.filter(x => x.verdict === 'broken').length} with lost or faked signal.</p><a href="${url}" target="_blank">Open the check page</a>`
+  } catch { $('proof-out').textContent = 'Could not reach the server. Try again when the network is back.' }
 }

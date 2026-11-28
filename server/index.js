@@ -23,7 +23,7 @@ import { DeviceEvents } from './events.js'
 const PORT = +process.env.PORT || 8787
 const store = new CellStore({ minDevices: +process.env.MIN_DEVICES || 1 })
 const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], lastTrustedCell = new Map(), verifier = new ReportVerifier()
-const clients = new Set(), phoneEvents = new DeviceEvents()
+const clients = new Set(), phoneEvents = new DeviceEvents(), issued = new Map()
 // Real aircraft (OpenSky state vectors, CSV kept out of git in data/raw/). Analysed once at start.
 const aircraftFile = process.env.OPENSKY_CSV || (existsSync('data/raw') && readdirSync('data/raw').filter(f => /^opensky.*\.csv$/.test(f)).map(f => join('data/raw', f))[0])
 const withEstimates = (file, rows) => { const a = analyseAircraft(rows); return { file, aircraft: a, estimates: locateSourcesFromAircraft(a) } }
@@ -101,7 +101,8 @@ export const server = http.createServer((req, res) => {
     if (r.state === 'trusted') lastTrustedCell.set(r.device, cellOf(r.lat, r.lon))
     const alarm = theftAlarm(r, lastTrustedCell.get(r.device))
     if (alarm && !alarms.some(a => a.device === alarm.device)) alarms.push({ ...alarm, simulated: r.simulated === true })
-    broadcast(); json(res, { ok: true })
+    broadcast()
+    json(res, { ok: true, attribution: r.state !== 'trusted' && r.simulated !== true ? attribute({ device: r.device, lat: r.lat, lon: r.lon }, store.reports, STATIONS) : null })
   })
   // Start the guided demo from a clean simulation; real reports, alarms and incidents are untouched
   if (req.method === 'POST' && req.url === '/api/sim/reset') {
@@ -122,9 +123,12 @@ export const server = http.createServer((req, res) => {
     broadcast(); json(res, { ok: true, station: st })
   })
   if (req.method === 'POST' && req.url === '/api/certificate') return readJson(req, t => {
-    if (!t || !Array.isArray(t.segments) || !t.segments.length) return json(res, { error: 'trip needs segments' }, 400)
-    json(res, makeCertificate(t))
+    if (!t || !Array.isArray(t.segments) || !t.segments.length || t.segments.length > 100) return json(res, { error: 'trip needs 1 to 100 segments' }, 400)
+    const cert = makeCertificate(t), id = createHash('sha256').update(cert.signature).digest('hex').slice(0, 10)
+    issued.set(id, cert); if (issued.size > 500) issued.delete(issued.keys().next().value) // shortcut: last 500 in memory, lost on restart; use a database for real use
+    res.setHeader('x-cert-id', id); json(res, cert)
   })
+  if (req.method === 'GET' && req.url.startsWith('/api/certificate/')) { const c = issued.get(req.url.split('/').pop()); return c ? json(res, c) : json(res, { error: 'unknown or expired certificate link' }, 404) }
   if (req.method === 'POST' && req.url === '/api/verify') return readJson(req, c => json(res, { valid: !!c && verifyCertificate(c) }))
   if (req.method === 'POST' && req.url.startsWith('/api/osnma')) {
     let body = ''

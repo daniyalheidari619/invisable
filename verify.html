@@ -6,7 +6,7 @@
   <style>
     body { margin: 0; min-height: 100vh; background: #05070d; color: #e8eef7; font-family: system-ui, sans-serif; display: flex; justify-content: center; padding: 32px 16px; box-sizing: border-box; }
     main { max-width: 560px; width: 100%; }
-    .ok { color: #3ddc97; } .bad { color: #ff4d55; }
+    .banner { padding: 22px; border-radius: 12px; text-align: center; font-weight: 400; } .banner b { font-size: 44px; } .okbg { background: #0e6b4f; } .badbg { background: #a3232b; }
     table { border-collapse: collapse; width: 100%; margin-top: 12px; } td { padding: 6px; border-bottom: 1px solid #1b2433; }
     .broken { color: #ff4d55; } .verified { color: #3ddc97; }
   </style>
@@ -18,16 +18,18 @@
   <h3 id="result"></h3>
   <div id="details"></div>
   <script type="module">
-    document.getElementById('f').onchange = async e => {
-      const text = await e.target.files[0].text(); let cert
-      try { cert = JSON.parse(text) } catch { cert = null }
+    async function check(text) {
+      let cert; try { cert = JSON.parse(text) } catch { cert = null }
       const { valid } = cert ? await (await fetch('/api/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: text })).json() : { valid: false }
       const r = document.getElementById('result')
-      r.className = valid ? 'ok' : 'bad'
-      r.textContent = valid ? '✓ Signature valid · issued by inVisable · not modified' : '✗ Not valid: changed, damaged, or not issued by inVisable'
-      document.getElementById('details').innerHTML = cert && valid ? `<p>Vehicle <b>${cert.vehicle}</b> · ${cert.trip} · issued ${new Date(cert.issuedAt).toLocaleString()}</p>
-        <table>${cert.segments.map(s => `<tr><td>${s.from}–${s.to}</td><td class="${s.verdict}">${s.verdict}</td><td>${(s.reasons || []).join(', ')}</td></tr>`).join('')}</table>` : ''
+      r.className = 'banner ' + (valid ? 'okbg' : 'badbg')
+      r.innerHTML = valid ? '<b>VALID</b><br><span>Signed by inVisable · not modified</span>' : '<b>NOT VALID</b><br><span>Changed, damaged, or not issued by inVisable</span>'
+      document.getElementById('details').innerHTML = cert && valid ? `<p><b>${cert.vehicle}</b> · ${cert.trip} · issued ${new Date(cert.issuedAt).toLocaleString()}</p>
+        <table>${cert.segments.map(s => `<tr><td>${s.from}–${s.to}</td><td class="${s.verdict}">${s.verdict === 'verified' ? 'signal trusted' : 'signal lost or faked'}</td><td>${(s.reasons || []).join('. ')}</td></tr>`).join('')}</table>` : ''
     }
+    document.getElementById('f').onchange = async e => check(await e.target.files[0].text())
+    const id = new URLSearchParams(location.search).get('id') // opened from a QR code
+    if (id) fetch('/api/certificate/' + encodeURIComponent(id)).then(r => r.text()).then(check)
   </script>
 </main></body>
 </html>

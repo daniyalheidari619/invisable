@@ -96,3 +96,15 @@ test('automatic diagnosis: every non-trusted verdict names its cause and what th
   }
   assert.ok(analyse(simulate({ scenario: 'clean' })).timeline.every(x => x.cause == null))
 })
+
+test('phone in a metal pot: accuracy 6 m -> 45 m, or altitude disappearing, counts as satellites lost; a steady fix does not', async () => {
+  const { satellitesLost } = await import('./checks.js')
+  const good = { accuracyM: 6, alt: 80 }, six = Array(6).fill(good)
+  assert.ok(!satellitesLost(six, 6).fired)
+  assert.ok(satellitesLost([...six, ...Array(3).fill({ accuracyM: 45, alt: 80 })], 6).fired)
+  assert.ok(satellitesLost([...six, ...Array(3).fill({ accuracyM: 8, alt: null })], 6).fired)
+  assert.ok(!satellitesLost([...six, { accuracyM: 45, alt: 80 }], 6).fired) // one bad fix is not enough
+  const live = [1, 2, 3, 4].map(k => ({ ...good, stamp: k * 3000, t: k * 3000 })), frozen = [5, 6, 7, 8, 9].map(k => ({ ...good, stamp: 12000, t: k * 3000 }))
+  assert.ok(satellitesLost([...live, ...frozen], 6).fired) // same old fix handed back for 15 s
+  assert.ok(!satellitesLost(live, 6).fired)
+})

@@ -5,28 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>inVisable · phone</title>
   <style>
-    body { margin: 0; min-height: 100vh; background: #05070d; color: #e8eef7; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; box-sizing: border-box; }
-    #dot { width: 180px; height: 180px; border-radius: 50%; background: #2c3a52; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; transition: background .3s; }
-    .trusted { background: #1a8f6b !important; } .uncertain { background: #b8902a !important; } .jammed { background: #c7323a !important; } .spoofed { background: #8a2bc0 !important; }
-    button { margin-top: 24px; font-size: 18px; padding: 12px 22px; border-radius: 10px; border: 0; background: #22b8dd; color: #04121a; font-weight: 700; }
-    #why { margin-top: 18px; color: #9aa4b8; font-size: 14px; max-width: 320px; min-height: 40px; }
-    #light { margin-top: 14px; font-weight: 600; max-width: 320px; } .green { color: #3fd29b; } .amber { color: #f0c04a; } .red { color: #ff5a62; }
-    #bridge, #queue { margin-top: 8px; color: #f0c04a; font-size: 14px; max-width: 320px; }
-    #cam canvas { width: 100%; max-width: 360px; border-radius: 8px; margin-top: 12px; } #cam-info { font-size: 13px; color: #9aa4b8; margin-top: 6px; }
-    small { margin-top: 24px; color: #6b768a; max-width: 320px; }
+    body { margin: 0; min-height: 100vh; background: #0b1220; color: #fff; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; box-sizing: border-box; transition: background .4s; }
+    /* the whole screen is the verdict */
+    body.trusted { background: #0e6b4f; } body.uncertain { background: #8a6a12; } body.jammed { background: #a3232b; } body.spoofed { background: #6b1fa0; }
+    .brand { position: absolute; top: 16px; left: 0; right: 0; font-size: 14px; opacity: .85; }
+    #dot { font-size: 44px; font-weight: 800; line-height: 1.1; letter-spacing: -.01em; }
+    #light { margin-top: 14px; font-size: 19px; font-weight: 600; max-width: 340px; line-height: 1.35; }
+    #action, #bridge, #why, #queue, #diag { margin-top: 8px; font-size: 13px; max-width: 340px; opacity: .85; }
+    #diag, #queue { font-family: ui-monospace, Menlo, monospace; font-size: 11px; opacity: .7; }
+    button { margin-top: 20px; font-size: 17px; padding: 12px 22px; border-radius: 10px; border: 0; background: #fff; color: #0b1220; font-weight: 700; }
+    #cam-btn { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); font-size: 14px; padding: 8px 14px; }
+    #cam canvas { width: 100%; max-width: 360px; border-radius: 8px; margin-top: 12px; } #cam-info { font-size: 13px; margin-top: 6px; opacity: .85; }
+    .qr { background: #fff; display: inline-block; padding: 6px; border-radius: 8px; margin-top: 14px; } .qr svg { display: block; }
+    #proof-out { max-width: 340px; font-size: 14px; } #proof-out a { color: #fff; }
+    small { margin-top: 22px; max-width: 320px; opacity: .6; }
   </style>
 </head>
 <body>
-  <b>in<span style="color:#22b8dd">V</span>isable</b>
-  <div id="dot">ready</div>
-  <div id="light"></div>
+  <div class="brand"><b>inVisable</b></div>
+  <div id="dot">Ready</div>
+  <div id="light">Tap start, then allow location and motion.</div>
+  <div id="action"></div>
   <div id="bridge"></div>
-  <div id="why">Tap start, then allow location and motion.</div>
-  <div id="queue"></div>
+  <div id="why"></div>
+  <button id="start">Start</button>
+  <button id="proof" hidden>Get my proof</button>
+  <div id="proof-out"></div>
   <button id="cam-btn" hidden>Camera assist</button>
   <div id="cam" hidden><canvas id="cam-canvas"></canvas><video id="cam-video" playsinline muted hidden></video>
     <div id="cam-info"></div></div>
-  <button id="start">Start</button>
+  <div id="diag"></div>
+  <div id="queue"></div>
   <small>Keep this page open and the screen on during a test. Sends only a verdict and a rough area (≈1 km) every few seconds. No route is stored.</small>
   <script type="module" src="/src/phone.js"></script>
 </body>

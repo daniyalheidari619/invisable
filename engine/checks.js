@@ -122,3 +122,17 @@ export function egnosLost(hist, { dropDb = 10 } = {}) {
   const now = medianOf(hist.at(-1), 'EGNOS'), drop = median(past.map(e => medianOf(e, 'EGNOS'))) - (Number.isFinite(now) ? now : 0)
   return { id: 'egnos_lost', fired: drop >= dropDb, value: +drop.toFixed(1), detail: drop >= dropDb ? `EGNOS signal down ${drop.toFixed(0)} dB too` : 'EGNOS received normally' }
 }
+
+// A browser never sees satellites, only a fused position. After a good satellite fix, three fixes in a row with much worse
+// accuracy, or without altitude (Wi-Fi / cell positions have none), mean the satellites are gone and the phone is guessing.
+// shortcut: browser-level signs only; a native app with raw GNSS measurements (signal strength, AGC) is the reliable sensor
+export function satellitesLost(fixes, goodAccuracyM) {
+  const last = fixes.slice(-3), before = fixes.slice(0, -3)
+  if (last.length < 3 || !before.length) return { fired: false, detail: '' }
+  const acc = goodAccuracyM != null && last.every(f => f.accuracyM > Math.max(30, goodAccuracyM * 3))
+  const alt = last.every(f => f.alt == null) && before.some(f => f.alt != null)
+  // the fix time used to advance and now stands still: the phone is repeating its last known position
+  const stale = last.every(f => f.stamp === last[0].stamp) && new Set(before.map(f => f.stamp)).size > 1 && last.at(-1).t - last[0].stamp > 12000
+  return { fired: acc || alt || stale, detail: [acc && `accuracy fell to ${Math.round(last.at(-1).accuracyM)} m`, alt && 'satellite altitude gone, network position only',
+    stale && `no new fix for ${Math.round((last.at(-1).t - last[0].stamp) / 1000)} s`].filter(Boolean).join(', ') }
+}

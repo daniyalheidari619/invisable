@@ -55,7 +55,7 @@ async function tick() {
   const v = evaluate(), where = v.state === 'trusted' ? fixes.at(-1) : lastTrusted // report from the last trusted position during an attack
   const moving = stillSeconds() === 0 && accel.length > 20
   $('dot').className = v.state; $('dot').textContent = TEXT[v.state]
-  $('light').className = v.light; $('light').textContent = v.text + (v.advice ? ` · ${v.advice}` : '')
+  $('light').className = v.light; $('light').textContent = v.text + (v.cause ? ` · ${v.cause}. ${v.action}.` : '')
   const b = v.state === 'trusted' ? null : bridge(lastTrusted, Date.now(), moving)
   $('bridge').textContent = b ? `Estimated position: last trusted fix ${b.ageS} s ago, within about ${b.radiusM} m` : ''
   $('why').textContent = v.results.filter(r => r.fired).map(r => r.detail).join(' · ') || 'All checks pass.'

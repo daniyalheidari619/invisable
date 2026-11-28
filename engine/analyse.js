@@ -11,7 +11,7 @@ export function analyse(epochs) {
     const v = verdict([cn0Collapse(hist), cn0Uniform(hist), dopplerRangeMismatch(pair), clockJump(pair), timeOffset(hist), bandJam(hist), gpsGalileoSplit(hist, pair), egnosLost(hist)])
     if (v.state === 'trusted') trusted.push(e)
     const cn0 = e.sats.map(s => s.cn0).sort((a, b) => a - b)
-    return { t: e.t, state: v.state, fired: v.fired, advice: v.advice, medianCn0: cn0.length ? cn0[cn0.length >> 1] : 0, sats: e.sats.length }
+    return { t: e.t, state: v.state, fired: v.fired, advice: v.advice, cause: v.cause, action: v.action, medianCn0: cn0.length ? cn0[cn0.length >> 1] : 0, sats: e.sats.length }
   })
   const seconds = s => timeline.filter(x => x.state === s).length
   const firstAttack = timeline.find(x => x.state === 'jammed' || x.state === 'spoofed')

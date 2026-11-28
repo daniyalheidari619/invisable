@@ -1,5 +1,5 @@
 // Module 9: theft alarm. A vehicle that loses GPS under a jamming signature while it is moving = possible theft.
-// It is an alarm for a human to check, never an automatic police report.
+// The cause (regional or this vehicle) and the response are worked out automatically; only a police report stays a human step.
 import { cellBounds } from './cells.js'
 
 export function theftAlarm(report, lastTrusted) {

@@ -86,3 +86,13 @@ test('EGNOS: losing the EGNOS signal during jamming is reported as extra evidenc
   assert.ok(timeline.slice(31).some(x => x.fired.includes('egnos_lost')))
   assert.ok(!analyse(simulate({ scenario: 'clean' })).timeline.some(x => x.fired.includes('egnos_lost')))
 })
+
+test('automatic diagnosis: every non-trusted verdict names its cause and what the device does', async () => {
+  const { analyse } = await import('./analyse.js'), { simulate } = await import('./simulate.js')
+  for (const [scenario, re] of [['jamming', /Jamming/], ['spoofing', /faked|Replayed/i], ['gps-spoofing', /Galileo/]]) {
+    const bad = analyse(simulate({ scenario, seconds: 60, attackAt: 30 })).timeline.filter(x => x.state !== 'trusted')
+    assert.ok(bad.length && bad.every(x => x.cause && x.action), scenario)
+    assert.ok(bad.some(x => re.test(x.cause)), `${scenario}: ${bad.at(-1).cause}`)
+  }
+  assert.ok(analyse(simulate({ scenario: 'clean' })).timeline.every(x => x.cause == null))
+})

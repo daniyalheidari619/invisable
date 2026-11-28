@@ -105,7 +105,7 @@ function drawIntel(campaigns, alarms) {
     return `<div class="theft"><b>${a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft'}</b> · ${a.device}<br>
     <span class="muted">${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}.</span>
     ${a.attribution ? `<br><b>${a.attribution.verdict === 'regional' ? 'Regional interference' : a.attribution.verdict === 'local' ? 'Local: this vehicle only' : 'Cause unclear'}</b> · <span class="muted">${a.attribution.text}</span>` : ''}
-    ${seen ? `<br>🛰 imagery within 2 km: ${seen}` : ''}<br><span class="muted">A person confirms before police or an inspector is called.</span></div>` }).join('')
+    ${seen ? `<br>🛰 imagery within 2 km: ${seen}` : ''}<br><span class="muted">Automatic: ${a.attribution?.verdict === 'regional' ? 'logged as regional interference, no action against the vehicle' : a.attribution?.verdict === 'local' ? 'operator alerted, trip segment marked broken (local cause)' : 'operator alerted, cause still unclear'}. Only a police report needs a person.</span></div>` }).join('')
 }
 
 // Imagery detections (FlyPix AI export, GeoJSON): what is on the ground near an alarm
@@ -201,6 +201,7 @@ function showAnalysis(epochs, label, fixes = []) {
   const fired = [...new Set(timeline.flatMap(x => x.fired))].map(id => NAMES[id] ?? id)
   const advice = [...new Set(timeline.map(x => x.advice).filter(Boolean))]
   const signals = [...new Set(epochs.flatMap(e => e.sats.map(s => s.system)))]
+  const diag = [...new Set(timeline.filter(x => x.cause).map(x => `${x.cause} → ${x.action}`))]
   document.getElementById('analysis').innerHTML = `<p><b>${label}</b> · ${summary.total} s</p>
     ${advice.length ? `<p><b>Advice:</b> ${advice.join(' · ')}</p>` : ''}
     ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}
@@ -208,7 +209,8 @@ function showAnalysis(epochs, label, fixes = []) {
     <p class="muted small">line: median signal strength · bar: verdict per second</p>
     <p>${summary.trusted} s trusted · ${summary.uncertain} s uncertain · ${summary.jammed} s jammed · ${summary.spoofed} s spoofed</p>
     <p class="muted small">Signals in this recording: ${signals.join(', ')}</p>
-    <p class="muted small">green = trusted · amber = degraded but usable · red = stop relying on it, a human decides</p>`
+    ${diag.length ? `<p><b>Automatic diagnosis:</b> ${diag.join(' · ')}</p>` : ''}
+    <p class="muted small">green = trusted · amber = degraded but usable · red = not usable; cause and response are worked out automatically</p>`
 }
 document.getElementById('log').onchange = async e => {
   const f = e.target.files[0]; if (!f) return

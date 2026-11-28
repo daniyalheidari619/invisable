@@ -11,7 +11,7 @@ CASSINI Hackathon, Kaunas, 27–29 November 2026 · Challenge 1: cybersecurity f
 | | |
 |---|---|
 | **Detect** | Per-second checks on a phone: signal collapse, Doppler vs distance, clock jump, time offset, GPS vs Galileo, L1 vs L5/E5, EGNOS. Two independent signs are needed before it says "spoofed". |
-| **Decide** | Green / amber / red with advice ("use Galileo only", "switch to L5"); red means a human decides. An estimated position with a growing error bridges outages. |
+| **Decide** | Green / amber / red with advice ("use Galileo only", "switch to L5"); amber and red carry an automatic diagnosis (cause and what the device does about it). An estimated position with a growing error bridges outages. |
 | **Attribute** | "Regional or this vehicle?" from other devices nearby and LitPOS reference stations. A Bayesian estimate of where the source is. |
 | **Prove** | Signed trip certificates anyone can verify; campaigns exported as STIX 2.1 for CERTs. |
 
@@ -64,7 +64,7 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Finding the source: Bayesian estimate of the jammer's location from which areas are affected, with a 68 % circle
 - [x] Anti-fake-phone limits: new devices per network per hour, one report per second, max devices per network per area
 - [x] Theft alarm: jammed while the vehicle is moving (`phone.html?vehicle`)
-- [x] Traffic light (green / amber / red, red = a human decides) with advice, on the phone and in recording analysis
+- [x] Traffic light (green / amber / red, with an automatic diagnosis for amber and red), on the phone and in recording analysis
 - [x] Time spoofing check: satellite time vs network time
 - [x] Band check: L1/E1 jammed while L5/E5 is clean → amber, "switch to L5/E5"
 - [x] Bridge: estimated position from the last trusted fix, with a growing error radius

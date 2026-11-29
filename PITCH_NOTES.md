@@ -98,6 +98,10 @@ Naming limits first is a strength. Judges break overclaims; they rarely punish a
 
 On the live map a single real phone now shows amber at most: after the security patch an area needs two devices on two networks to go red. That is correct behaviour; say it if asked.
 
+## Right before submission
+
+- On the pitch laptop: `git pull`, then `npm run demo` in `invisable/`. "Live aircraft" only works there; on the hosted site OpenSky blocks it. "Recorded aircraft (10 Nov)" works everywhere.
+
 ## Still open
 
 - Kinéis: reception not confirmed. The representative is checking device 213124.

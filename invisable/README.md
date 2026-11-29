@@ -12,7 +12,7 @@ CASSINI Hackathon, Kaunas, 27–29 November 2026 · Challenge 1: cybersecurity f
 |---|---|
 | **Detect** | Per-second checks on a phone: signal collapse, Doppler vs distance, clock jump, time offset, GPS vs Galileo, L1 vs L5/E5, EGNOS. Two independent signs are needed before it says "spoofed". |
 | **Decide** | Green / amber / red with advice ("use Galileo only", "switch to L5"); amber and red carry an automatic diagnosis (cause and what the device does about it). An estimated position with a growing error bridges outages. |
-| **Attribute** | "Regional or this vehicle?" from other devices nearby and LitPOS reference stations. A Bayesian estimate of where the source is. |
+| **Attribute** | "Regional, a jammer next to the vehicle, or this vehicle?" from other devices nearby and LitPOS reference stations. A Bayesian estimate of where the source is. |
 | **Prove** | Signed trip certificates anyone can verify; campaigns exported as STIX 2.1 for CERTs. |
 
 **EU space data used:** Galileo (second constellation, OSNMA authentication where the phone supports it), EGNOS (extra signal evidence), Copernicus (Sentinel-2 base map; ESA WorldCover land cover to avoid false alarms in dense built-up areas), DestinE GeoAI (object detection on aerial imagery).
@@ -98,7 +98,7 @@ Needs an Android phone that provides Galileo navigation messages (`Nav` lines in
 - [x] Hosted as one Node service (`npm run build && npm start`)
 - [x] Imagery detections layer: open a GeoJSON export (e.g. FlyPix AI) and see what is on the ground near an alarm; "vehicle went dark" alarms
 - [x] LitPOS reference stations: open station RINEX files (2.11 / 3.x) in the dashboard; L1 strength drop = interference period; station shown on the map
-- [x] "Regional or this vehicle?": every vehicle alarm says whether nearby devices and stations were also affected, and the certificate carries it
+- [x] "Regional or this vehicle?": every vehicle alarm says whether nearby devices and stations were also affected, and the certificate carries it. Three answers: regional, a jammer near the vehicle, or this vehicle only ([docs/attribution-fix.md](docs/attribution-fix.md))
 - [x] Copernicus land cover (ESA WorldCover 2021, CC BY 4.0, `tools/builtup.py` → `server/builtup.json`): one phone losing its fix in a dense built-up area is amber until a second device agrees
 - [x] Offline demo: `npm run demo` (build + server on one port); with no internet the map falls back to Cesium's bundled imagery
 - [x] `npm run check -- <GnssLogger file>`: verdict summary, signals, AGC, Galileo nav messages, OSNMA if installed

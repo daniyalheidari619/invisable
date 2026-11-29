@@ -66,6 +66,7 @@ async function tick() {
   // the sentence that matters to the person holding the phone: is it me, or everyone here?
   $('light').textContent = early ? 'Signal got worse. Confirming before raising an alarm.' : v.state === 'trusted' ? 'Position and time check out.'
     : attribution?.verdict === 'regional' ? `It’s not you. ${attribution.text}`
+    : attribution?.verdict === 'nearby' ? `A jammer is close to you, not regional. ${attribution.text}`
     : attribution?.verdict === 'local' ? `Only this device. ${attribution.text}`
     : `${v.cause}. Nobody else nearby to compare with yet.`
   $('action').textContent = v.action ? `${v.action}.` : ''

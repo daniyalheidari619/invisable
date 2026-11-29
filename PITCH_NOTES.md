@@ -6,7 +6,9 @@ For the team, Saturday night. How to present inVisable after our own research re
 
 When a vehicle's position goes dark or jumps, inVisable says whether it was the region, this vehicle, or not enough witnesses to tell, and seals the answer in a record anyone can check.
 
-That three-way verdict for road freight, delivered as a sealed record, is the part that is ours. Detection and crowd reporting are not new, so we do not claim them.
+That three-way verdict for road freight, delivered as a sealed record, is the part that is ours.
+
+Since Sunday morning (Vlada's fix) there is a fourth answer: "a jammer near this vehicle, not regional". It covers a cab jammer at a truck stop that also silences the neighbours' phones; before, that case came out as "regional". In the pitch you can still say "region or vehicle"; use the fourth answer if a judge asks about truck stops. Details: `invisable/docs/attribution-fix.md`. Detection and crowd reporting are not new, so we do not claim them.
 
 ## The opener (optional, test it on a mentor first)
 

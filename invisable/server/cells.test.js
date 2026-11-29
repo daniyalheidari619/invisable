@@ -63,3 +63,13 @@ test('Copernicus built-up rule: one phone losing its fix in Kaunas old town is a
   assert.equal(s.cells(now)[0].state, 'jammed')
   s.add({ device: 'C', lat: 54.8972, lon: 23.912, state: 'jammed', fired: ['cn0_collapse'] }, now) // signal collapse is not explained by buildings
 })
+
+test('report validation: only real states (not "constructor") and only known check ids', () => {
+  const ok = { device: 'x', lat: 54.9, lon: 23.9, state: 'jammed', fired: ['fix_lost', 'cn0_collapse'] }
+  assert.ok(validReport(ok)); assert.ok(validReport({ ...ok, fired: undefined })); assert.ok(validReport({ ...ok, fired: [] }))
+  for (const state of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) assert.ok(!validReport({ ...ok, state }), state)
+  assert.ok(!validReport({ ...ok, fired: ['<img src=x onerror=alert(1)>'] }))
+  assert.ok(!validReport({ ...ok, fired: ['fix_lost', 42] }))
+  assert.ok(!validReport({ ...ok, fired: 'fix_lost' }))
+  assert.ok(!validReport({ ...ok, fired: Array(20).fill('fix_lost') }))
+})

@@ -29,12 +29,15 @@ process.on('unhandledRejection', e => console.error('unhandled', e))
 
 const PORT = +process.env.PORT || 8787
 // MIN_DEVICES: a real area is shown only once this many devices reported there (privacy). Set MIN_DEVICES=1 for a demo with one phone.
-const store = new CellStore({ minDevices: process.env.MIN_DEVICES ? Math.max(1, +process.env.MIN_DEVICES || 1) : 3 })
+// Limits can be raised for an event through the environment (default in brackets):
+//   MAX_PER_NETWORK (5) devices one network counts for per area · SIM_REPORTS_PER_10MIN (3000) simulated reports per network
+const envInt = (name, fallback) => { const v = parseInt(process.env[name], 10); return Number.isFinite(v) && v > 0 ? v : fallback }
+const store = new CellStore({ minDevices: process.env.MIN_DEVICES ? Math.max(1, +process.env.MIN_DEVICES || 1) : 3, maxPerNetwork: envInt('MAX_PER_NETWORK', 5) })
 const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], verifier = new ReportVerifier(process.env.MAX_NEW_PER_HOUR ? { maxNewPerHour: Math.max(1, +process.env.MAX_NEW_PER_HOUR || 30) } : {}) // MAX_NEW_PER_HOUR: new phones per network per hour (default 30); raise it for an event where everyone shares one Wi-Fi
 // real and simulated theft-alarm state never mix: a simulated report cannot change a real vehicle's alarm
 const lastTrustedCell = { real: new Map(), sim: new Map() }
 const clients = new Set(), phoneEvents = new DeviceEvents(), history = new DeviceHistory(), issued = new Map()
-const limits = { sim: new RateLimit(600, 600000), cert: new RateLimit(20, 3600000), osnma: new RateLimit(5, 3600000) }
+const limits = { sim: new RateLimit(envInt('SIM_REPORTS_PER_10MIN', 3000), 600000), cert: new RateLimit(20, 3600000), osnma: new RateLimit(5, 3600000) }
 let osnmaBusy = false
 const remember = (map, k, v, max = 100000) => { map.delete(k); map.set(k, v); if (map.size > max) map.delete(map.keys().next().value) }
 // Permanent record next to the signing key (the persistent disk): certificates and real outages come back after a restart
@@ -147,8 +150,10 @@ async function tle(id) { const c = tleCache.get(id); if (c && Date.now() - c.at 
 Promise.all(TLE_IDS.map(tle)).then(() => console.log('celestrak: live element sets ok'), e => console.log('celestrak: unavailable from this server:', e.message))
 const server = http.createServer((req, res) => { req.res = res; try { handle(req, res) } catch (e) { fail(res, e) } })
 function handle(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Headers', 'content-type'); return res.end() }
+  // Other websites may read the public data (GET), but not send anything: no CORS headers on POST or its preflight,
+  // so a browser refuses a cross-site POST. Our own pages are on the same origin and need none.
+  if (req.method === 'GET' || req.method === 'HEAD') res.setHeader('Access-Control-Allow-Origin', '*')
+  if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end() }
   if (req.method === 'POST' && req.url === '/api/report') return readJson(req, async r => {
     if (!validReport(r)) return json(res, { error: 'invalid report' }, 400)
     // simulated demo reports go only to the simulation layer, under SIMULATED-… ids that no real phone can have
@@ -191,8 +196,12 @@ function handle(req, res) {
     const ok = s && typeof s.code === 'string' && s.code.length <= 9 && ['clean', 'jammed', 'unknown'].includes(s.state) && Array.isArray(s.periods)
     if (!ok) return json(res, { error: 'invalid station result' }, 400)
     let st = STATIONS.find(x => x.code === s.code.toUpperCase())
-    if (!st) { if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return json(res, { error: 'unknown station: needs lat/lon' }, 400); st = { code: s.code.toUpperCase(), name: s.code, approximate: false }; STATIONS.push(st) }
-    Object.assign(st, { state: s.state, periods: s.periods.slice(0, 50), baseline: s.baseline ?? null },
+    if (!st) return json(res, { error: `unknown station ${s.code}: only the built-in reference stations can be updated` }, 400) // no new stations from requests
+    // periods as engine/rinex.js makes them ({ from, to, maxDrop }, numbers only): stored rebuilt, never as sent
+    const num = Number.isFinite
+    if (!s.periods.every(p => p && num(p.from) && num(p.to) && p.to >= p.from && num(p.maxDrop)) || (s.baseline != null && !num(s.baseline)))
+      return json(res, { error: 'invalid station periods: expected [{ from, to, maxDrop }] with numbers' }, 400)
+    Object.assign(st, { state: s.state, periods: s.periods.slice(0, 50).map(p => ({ from: p.from, to: p.to, maxDrop: p.maxDrop })), baseline: s.baseline ?? null },
       Number.isFinite(s.lat) && Number.isFinite(s.lon) ? { lat: s.lat, lon: s.lon, approximate: false } : {})
     broadcast(); json(res, { ok: true, station: st })
   })

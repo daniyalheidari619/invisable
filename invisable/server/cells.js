@@ -8,6 +8,9 @@ export const CELL_DEG_LAT = 0.009, CELL_DEG_LON = 0.0156 // ≈ 1 km at Lithuani
 const BUILT_FILE = new URL('./builtup.json', import.meta.url)
 export const BUILT_UP = existsSync(BUILT_FILE) ? JSON.parse(readFileSync(BUILT_FILE, 'utf8')) : {}
 const RANK = { trusted: 0, uncertain: 1, jammed: 2, spoofed: 3 }
+// Every check id the phone, the recording analysis and the demo can report (engine/checks.js, engine/verdict.js)
+export const KNOWN_CHECKS = ['cn0_collapse', 'cn0_uniform', 'doppler_range', 'clock_jump', 'time_offset', 'band_jam', 'gps_galileo_split',
+  'egnos_lost', 'alt_mismatch', 'fix_lost', 'position_frozen', 'impossible_jump', 'motion_mismatch']
 
 export const cellOf = (lat, lon) => `${Math.floor(lat / CELL_DEG_LAT)}:${Math.floor(lon / CELL_DEG_LON)}`
 export function cellBounds(key) {
@@ -17,7 +20,9 @@ export function cellBounds(key) {
 
 export function validReport(r) {
   return r && typeof r.device === 'string' && r.device.length <= 64 && Number.isFinite(r.lat) && Math.abs(r.lat) <= 90 &&
-    Number.isFinite(r.lon) && Math.abs(r.lon) <= 180 && r.state in RANK && Array.isArray(r.fired ?? []) &&
+    Number.isFinite(r.lon) && Math.abs(r.lon) <= 180 &&
+    typeof r.state === 'string' && Object.hasOwn(RANK, r.state) && // not "in": "constructor" or "toString" would pass
+    (r.fired == null || (Array.isArray(r.fired) && r.fired.length <= KNOWN_CHECKS.length && r.fired.every(f => KNOWN_CHECKS.includes(f)))) &&
     (r.fake == null || (Number.isFinite(r.fake.lat) && Number.isFinite(r.fake.lon))) &&
     (r.cargo == null || (typeof r.cargo === 'string' && r.cargo.length <= 40)) &&
     (r.seen == null || (Array.isArray(r.seen) && r.seen.length <= 5 && r.seen.every(x => typeof x === 'string' && x.length <= 20)))

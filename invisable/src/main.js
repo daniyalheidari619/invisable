@@ -104,6 +104,7 @@ function setMode(m) {
   document.getElementById('sim-tools').hidden = m !== 'sim'
   if (track) track.show = m === 'real'
   if (truthE) truthE.show = m === 'sim'
+  if (m === 'real') clearTruck()
   detectionE.forEach(e => { e.show = !simDetections || m === 'sim' }) // simulated imagery never shows on the real map
   document.getElementById('aircraft-tools').hidden = m !== 'real'; if (m === 'sim' && aircraftE.length) hideAircraft()
   render()
@@ -172,12 +173,37 @@ document.getElementById('sim-spoof').onclick = async () => { // same fake point 
 }
 // a tracked vehicle goes dark while vehicles around it keep a clean signal
 const DUMP = { lat: 54.9585, lon: 23.8010 }
+// SIMULATED truck drawn on the map: it drives in with a full signal, the driver's jammer comes on, the signal fades and the truck disappears
+let truckE = [], truckTimer = null
+function clearTruck() { clearInterval(truckTimer); truckE.forEach(e => viewer.entities.remove(e)); truckE = [] }
+function driveTruck(from, to, onDark) {
+  clearTruck()
+  const C = Cesium.Color, far = Number.POSITIVE_INFINITY, at = k => Cesium.Cartesian3.fromDegrees(from.lon + (to.lon - from.lon) * k, from.lat + (to.lat - from.lat) * k)
+  const label = (text, dy) => ({ text, font: '600 13px system-ui', fillColor: C.WHITE, outlineColor: C.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, dy), disableDepthTestDistance: far })
+  // the jammed area travels with the truck; a screen-size disc, since the camera does not move during this step
+  const jam = viewer.entities.add({ position: at(0), show: false, point: { pixelSize: 90, color: C.fromCssColorString(COLORS.jammed).withAlpha(0.3), outlineColor: C.fromCssColorString(COLORS.jammed), outlineWidth: 1, disableDepthTestDistance: far } })
+  const truck = viewer.entities.add({ position: at(0), point: { pixelSize: 13, outlineColor: C.BLACK, outlineWidth: 2, disableDepthTestDistance: far }, label: label('', -20) })
+  truckE = [jam, truck]
+  const t0 = Date.now(), DRIVE = 3500, FADE = 3000 // done inside the 7 s per step of the self-playing demo
+  truckTimer = setInterval(() => {
+    const t = Date.now() - t0, f = Math.max(0, (t - DRIVE) / FADE), bars = Math.round(4 * (1 - Math.min(1, f))) // f: 0 = full signal, 1 = gone
+    truck.position = jam.position = at(Math.min(1, t / (DRIVE + FADE))); jam.show = f > 0
+    truck.label.text = `SIMULATED LT-219 · ${f > 0 ? 'jammer on · ' : ''}signal ${'▮'.repeat(bars)}${'▯'.repeat(4 - bars)}`
+    truck.point.color = C.fromCssColorString(f === 0 ? COLORS.trusted : f < 0.6 ? COLORS.uncertain : COLORS.jammed).withAlpha(1 - Math.min(1, f) * 0.85)
+    if (f < 1) return
+    clearTruck() // gone dark: only the last known position is left
+    truckE = [viewer.entities.add({ position: at(1), point: { pixelSize: 13, color: C.TRANSPARENT, outlineColor: C.fromCssColorString(COLORS.jammed), outlineWidth: 2, disableDepthTestDistance: far }, label: label('SIMULATED LT-219 went dark here', -20) })]
+    onDark()
+  }, 50)
+}
 document.getElementById('sim-waste').onclick = async () => {
+  const from = { lat: DUMP.lat - .0030, lon: DUMP.lon - .0110 }, to = { lat: DUMP.lat + .0006, lon: DUMP.lon + .0009 }
+  viewer.camera.flyTo({ duration: 1.5, destination: Cesium.Cartesian3.fromDegrees(DUMP.lon - .005, DUMP.lat - .021, 1500), orientation: { pitch: Cesium.Math.toRadians(-40) } }) // the drive stays above the tour card
   // other fleet vehicles passing nearby keep a clean signal: evidence that the loss is this truck, not regional interference
   await Promise.all([0, 1, 2, 3].map(i => post({ device: `SIMULATED-FLEET-${i}`, lat: DUMP.lat + (i - 1.5) * 0.004, lon: DUMP.lon + (i % 2 ? 0.006 : -0.006), state: 'trusted', fired: [] })))
-  await post({ device: 'SIMULATED-TRUCK-LT219', ...DUMP, state: 'trusted', fired: [], vehicle: true, moving: false })
-  await post({ device: 'SIMULATED-TRUCK-LT219', lat: DUMP.lat + .0006, lon: DUMP.lon + .0009, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true })
-  viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(DUMP.lon + .003, DUMP.lat - .012, 1500), orientation: { pitch: Cesium.Math.toRadians(-40) } })
+  await post({ device: 'SIMULATED-TRUCK-LT219', ...from, state: 'trusted', fired: [], vehicle: true, moving: true })
+  // the alarm is raised at the moment the truck goes dark on the map, not before
+  driveTruck(from, to, () => post({ device: 'SIMULATED-TRUCK-LT219', ...to, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true }))
 }
 document.getElementById('sim-theft').onclick = async () => {
   const at = { lat: 54.8930, lon: 23.9250 }
@@ -357,7 +383,7 @@ const STEPS = [
   ['Inside one phone', 'sim', 'A cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and advises "use Galileo only". The L5/E5 band gives an extra independent check.',
     () => { fetch('/api/sim/reset', { method: 'POST' }).catch(() => {}); if (truthE) { viewer.entities.remove(truthE); truthE = null } // the jammer of step 2 leaves the map
       showTab('investigate'); click('demo-log') }, 'analysis'],
-  ['A vehicle goes dark', 'sim', 'A tracked vehicle goes dark while it is moving. Four vehicles nearby still report normally, so this is not the regional interference the aircraft showed in step 1: the verdict is "this vehicle only" and an alarm is raised.',
+  ['A vehicle goes dark', 'sim', 'Watch the truck: it drives with a full signal, then the driver switches a jammer on, the signal fades and it goes dark while moving. Four vehicles nearby still report normally, so this is not the regional interference the aircraft showed in step 1: the verdict is "this vehicle only" and an alarm is raised.',
     () => { showTab('alerts'); click('sim-waste') }, 'alarms'],
   ['Proof, not just alerts', 'sim', 'A signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',
     () => { showTab('evidence'); click('make-cert') }, 'cert-out'],
@@ -387,6 +413,7 @@ document.getElementById('demo-start').onclick = async () => {
   await fetch('/api/sim/reset', { method: 'POST' }).catch(() => {})
   if (truthE) { viewer.entities.remove(truthE); truthE = null }
   if (simDetections) showDetections([], 'SIMULATED')
+  clearTruck()
   document.getElementById('cert-out').innerHTML = ''
   document.body.classList.add('demo-open'); document.getElementById('demo-bar').hidden = false; step = -1; runStep()
 }

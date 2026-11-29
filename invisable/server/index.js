@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { CellStore, validReport, cellOf, cellBounds } from './cells.js'
 import { IncidentLog } from './intel.js'
-import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
+import { makeCertificate, verifyCertificate, publicKeyPem, MAX_SEGMENTS } from './certs.js'
 import { theftAlarm } from './theft.js'
 import { ReportVerifier } from './signing.js'
 import { locateSource } from '../engine/source.js'
@@ -22,6 +22,10 @@ import { DeviceEvents, DeviceHistory } from './events.js'
 import { RateLimit } from './limits.js'
 import { verifySignature } from '../engine/sign.js'
 import { Ledger } from './ledger.js'
+
+// Last resort: an unexpected error is logged and the server keeps running. Each request also answers 500 itself (handle()).
+process.on('uncaughtException', e => console.error('uncaught', e))
+process.on('unhandledRejection', e => console.error('unhandled', e))
 
 const PORT = +process.env.PORT || 8787
 // MIN_DEVICES: a real area is shown only once this many devices reported there (privacy). Set MIN_DEVICES=1 for a demo with one phone.
@@ -77,7 +81,16 @@ const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`;
 const readJson = (req, cb) => {
   let body = ''
   req.on('data', c => { body += c; if (body.length > 20000) req.destroy() })
-  req.on('end', () => { let v; try { v = JSON.parse(body) } catch { v = null } cb(v) })
+  req.on('end', () => {
+    let v; try { v = JSON.parse(body) } catch { v = null }
+    Promise.resolve().then(() => cb(v)).catch(e => fail(req.res, e))
+  })
+}
+// An error inside a request: log it, answer 500 if nothing was sent yet, keep serving everyone else
+function fail(res, e) {
+  console.error('request failed', e)
+  if (res && !res.headersSent) { res.statusCode = 500; res.setHeader('content-type', 'application/json'); res.end('{"error":"internal error"}') }
+  else if (res && !res.writableEnded) res.end()
 }
 // Galileo OSNMA: run OSNMAlib (tools/osnma_check.py) on an uploaded Android GnssLogger file
 const TOOLS = new URL('../tools/', import.meta.url).pathname
@@ -132,7 +145,8 @@ async function tle(id) { const c = tleCache.get(id); if (c && Date.now() - c.at 
   if (!r.ok || !/^1 /m.test(text)) { if (c) return c.text; throw new Error('status ' + r.status) }   // keep serving the last good set if a refresh fails
   tleCache.set(id, { at: Date.now(), text }); return text }
 Promise.all(TLE_IDS.map(tle)).then(() => console.log('celestrak: live element sets ok'), e => console.log('celestrak: unavailable from this server:', e.message))
-const server = http.createServer((req, res) => {
+const server = http.createServer((req, res) => { req.res = res; try { handle(req, res) } catch (e) { fail(res, e) } })
+function handle(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Headers', 'content-type'); return res.end() }
   if (req.method === 'POST' && req.url === '/api/report') return readJson(req, async r => {
@@ -186,9 +200,11 @@ const server = http.createServer((req, res) => {
   // every segment comes from the signed reports this server accepted from that phone. Nothing in the body is signed.
   if (req.method === 'POST' && req.url === '/api/certificate') return readJson(req, async q => {
     if (!limits.cert.hit(networkOf(req))) return json(res, { error: 'too many certificates from this network' }, 429)
-    if (!q || q.kind !== 'certificate' || !Number.isFinite(q.t) || Math.abs(Date.now() - q.t) > 120000 || !(await verifySignature(q)))
+    if (!q || typeof q !== 'object' || Array.isArray(q) || q.kind !== 'certificate' || typeof q.device !== 'string' || typeof q.sig !== 'string')
+      return json(res, { error: 'invalid certificate request: send { kind: "certificate", t } signed with the phone key' }, 400)
+    if (!Number.isFinite(q.t) || Math.abs(Date.now() - q.t) > 120000 || !(await verifySignature(q)))
       return json(res, { error: 'send a fresh certificate request signed with the phone key' }, 401)
-    const periods = history.periods(q.device)
+    const periods = history.periods(q.device).slice(-MAX_SEGMENTS) // the most recent periods
     if (!periods.length) return json(res, { error: 'no reports from this phone yet' }, 404)
     const hms = t => new Date(t).toISOString().slice(11, 19)
     issue(res, makeCertificate({ vehicle: `Phone ${q.device.slice(0, 6)}`, trip: `Signal record ${new Date(periods[0].from).toISOString().slice(0, 10)} (times UTC)`,
@@ -236,12 +252,13 @@ const server = http.createServer((req, res) => {
   // built dashboard (npm run build) so one server can host everything online
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
     '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.xml': 'application/xml', '.woff2': 'font/woff2' }
-  const path = decodeURIComponent(req.url.split('?')[0]), file = join('dist', path === '/' ? 'index.html' : path)
+  let path; try { path = decodeURIComponent(req.url.split('?')[0]) } catch { res.statusCode = 400; return res.end() }
+  const file = join('dist', path === '/' ? 'index.html' : path)
   if (req.method === 'GET' && !path.includes('..') && existsSync(file) && !file.endsWith('/')) {
     try { const body = readFileSync(file); res.setHeader('content-type', MIME[file.slice(file.lastIndexOf('.'))] ?? 'application/octet-stream'); return res.end(body) } catch { /* a directory: fall through */ }
   }
   res.statusCode = 404; res.end()
-})
+}
 setInterval(broadcast, 5000) // expire old reports on the map even when nobody reports
 
 if (import.meta.url === `file://${process.argv[1]}`) server.listen(PORT, () => console.log(`inVisable server on :${PORT}`))

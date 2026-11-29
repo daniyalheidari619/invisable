@@ -35,6 +35,29 @@ npm run check -- <GnssLogger file>   # verdict summary for a recording
 
 **Phones:** run `HTTPS=1 npm run dev`, then open `https://<laptop-ip>:5173/phone.html` on a phone on the same Wi-Fi (accept the certificate warning). Browsers only allow location and motion sensors over HTTPS.
 
+## Checking a certificate yourself
+
+A certificate is a JSON file signed with the server's Ed25519 key. The signature proves it was issued by inVisable and has not been changed since. It does not by itself prove the sensor readings were genuine: the signed `basis` field says the verdicts are device-reported, not independently re-measured.
+
+Each certificate names its key in `keyId`: the first 16 hex characters of the SHA-256 of the public key. To get the key and its ID from the live server:
+
+```bash
+curl -s https://web-production-f3bdbf24.up.railway.app/api/public-key > inVisable-key.pem
+sha256sum < inVisable-key.pem | cut -c1-16      # must equal the certificate's keyId
+```
+
+Public-key fingerprint (keyId) of the live server: _to be filled in once `CERT_KEY_FILE` is set on Railway, so the key stays the same across restarts_.
+
+Offline check with Node only, no inVisable code (`node verify-offline.mjs certificate.json inVisable-key.pem`):
+
+```js
+import { readFileSync } from 'node:fs'; import { verify, createPublicKey } from 'node:crypto'
+const canonical = v => Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v)
+const { signature, ...body } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+const ok = /^[A-Za-z0-9+/]{86}==$/.test(signature) && verify(null, Buffer.from(canonical(body)), createPublicKey(readFileSync(process.argv[3])), Buffer.from(signature, 'base64'))
+console.log(ok ? 'VALID' : 'NOT VALID')
+```
+
 ## Galileo OSNMA (optional)
 
 Checks that a recording's Galileo navigation messages carry valid OSNMA signatures, using the open-source

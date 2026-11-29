@@ -1,5 +1,6 @@
 import * as Cesium from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
+import qrcode from 'qrcode-generator'
 
 // Cesium ion token from .env (VITE_CESIUM_ION_TOKEN). Left empty in the cloud, where a proxy adds it.
 Cesium.Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN || undefined
@@ -176,9 +177,17 @@ const DUMP = { lat: 54.9585, lon: 23.8010 }
 // SIMULATED truck drawn on the map: it drives in with a full signal, the driver's jammer comes on, the signal fades and the truck disappears
 let truckE = [], truckTimer = null
 function clearTruck() { clearInterval(truckTimer); truckE.forEach(e => viewer.entities.remove(e)); truckE = [] }
-function driveTruck(from, to, onDark) {
+// The road it drives: 1.3 km of a real road north-west of Kaunas, [lon, lat] from OpenStreetMap (via OSRM), so the truck never cuts across fields or the river
+const ROAD = [[23.79897, 54.94792], [23.79915, 54.94846], [23.79925, 54.94871], [23.79938, 54.94893], [23.79999, 54.94995], [23.8003, 54.95045], [23.80117, 54.95222], [23.80206, 54.954], [23.80311, 54.95521], [23.80353, 54.95585], [23.80403, 54.95687], [23.80477, 54.95844], [23.80505, 54.95927], [23.80452, 54.95934]]
+const ROAD_M = ROAD.slice(1).map((p, i) => Math.hypot((p[0] - ROAD[i][0]) * 64000, (p[1] - ROAD[i][1]) * 111320)), ROAD_LEN = ROAD_M.reduce((a, b) => a + b)
+function onRoad(k) { // k: 0 = start of the road, 1 = its end
+  let d = k * ROAD_LEN, i = 0; while (i < ROAD_M.length - 1 && d > ROAD_M[i]) d -= ROAD_M[i++]
+  const f = Math.min(1, d / ROAD_M[i]), a = ROAD[i], b = ROAD[i + 1]
+  return Cesium.Cartesian3.fromDegrees(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+}
+function driveTruck(onDark) {
   clearTruck()
-  const C = Cesium.Color, far = Number.POSITIVE_INFINITY, at = k => Cesium.Cartesian3.fromDegrees(from.lon + (to.lon - from.lon) * k, from.lat + (to.lat - from.lat) * k)
+  const C = Cesium.Color, far = Number.POSITIVE_INFINITY, at = onRoad
   const label = (text, dy) => ({ text, font: '600 13px system-ui', fillColor: C.WHITE, outlineColor: C.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, dy), disableDepthTestDistance: far })
   // the jammed area travels with the truck; a screen-size disc, since the camera does not move during this step
   const jam = viewer.entities.add({ position: at(0), show: false, point: { pixelSize: 90, color: C.fromCssColorString(COLORS.jammed).withAlpha(0.3), outlineColor: C.fromCssColorString(COLORS.jammed), outlineWidth: 1, disableDepthTestDistance: far } })
@@ -197,13 +206,14 @@ function driveTruck(from, to, onDark) {
   }, 50)
 }
 document.getElementById('sim-waste').onclick = async () => {
-  const from = { lat: DUMP.lat - .0030, lon: DUMP.lon - .0110 }, to = { lat: DUMP.lat + .0006, lon: DUMP.lon + .0009 }
-  viewer.camera.flyTo({ duration: 1.5, destination: Cesium.Cartesian3.fromDegrees(DUMP.lon - .005, DUMP.lat - .021, 1500), orientation: { pitch: Cesium.Math.toRadians(-40) } }) // the drive stays above the tour card
+  const ll = p => ({ lat: p[1], lon: p[0] }), from = ll(ROAD[0]), to = ll(ROAD.at(-1))
+  // seen from the east, so the road runs left to right above the tour card
+  viewer.camera.flyTo({ duration: 1.5, destination: Cesium.Cartesian3.fromDegrees(23.8347, 54.9537, 1500), orientation: { heading: Cesium.Math.toRadians(270), pitch: Cesium.Math.toRadians(-40) } })
   // other fleet vehicles passing nearby keep a clean signal: evidence that the loss is this truck, not regional interference
   await Promise.all([0, 1, 2, 3].map(i => post({ device: `SIMULATED-FLEET-${i}`, lat: DUMP.lat + (i - 1.5) * 0.004, lon: DUMP.lon + (i % 2 ? 0.006 : -0.006), state: 'trusted', fired: [] })))
   await post({ device: 'SIMULATED-TRUCK-LT219', ...from, state: 'trusted', fired: [], vehicle: true, moving: true })
   // the alarm is raised at the moment the truck goes dark on the map, not before
-  driveTruck(from, to, () => post({ device: 'SIMULATED-TRUCK-LT219', ...to, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true }))
+  driveTruck(() => post({ device: 'SIMULATED-TRUCK-LT219', ...to, state: 'jammed', fired: ['fix_lost'], vehicle: true, moving: true }))
 }
 document.getElementById('sim-theft').onclick = async () => {
   const at = { lat: 54.8930, lon: 23.9250 }
@@ -362,6 +372,9 @@ document.getElementById('zoom-in').onclick = () => zoom(0.5)
 document.getElementById('zoom-out').onclick = () => zoom(-1)
 document.getElementById('zoom-home').onclick = () => viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(KAUNAS.lon, KAUNAS.lat - 0.04, 4200), orientation: { pitch: Cesium.Math.toRadians(-45) } })
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.key === '+' || e.key === '=') zoom(0.5); if (e.key === '-') zoom(-1) })
+
+// Join by phone: scan the code, no address to type
+{ const q = qrcode(0, 'M'); q.addData(`${location.origin}/phone.html`); q.make(); document.getElementById('join-qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }) }
 
 // Tabs: one job at a time in the side panel
 const showTab = t => {

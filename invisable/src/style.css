@@ -49,7 +49,8 @@ details::details-content { block-size: 0; overflow: clip; transition: block-size
 details[open]::details-content { block-size: auto; }
 .fold + .fold { border-top: 1px solid var(--line); }
 .fold > summary { padding: 12px 0; } .fold > summary small { color: var(--muted); font-size: 11px; }
-#about { padding: 0 14px; }
+#panel > .fold { padding: 0 14px; }
+#join-qr { display: block; width: 132px; padding: 8px; background: #fff; border-radius: 8px; } #join-qr svg { display: block; width: 100%; height: auto; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; }
 .card > summary { padding: 9px 11px; } .card > summary span { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .card > summary i, .row i { flex: none; width: 8px; height: 8px; border-radius: 50%; }

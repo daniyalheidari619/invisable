@@ -17,7 +17,7 @@ import { locateSource } from '../engine/source.js'
 import { parseCsv, analyseAircraft, locateSourcesFromAircraft, fromStateVectors } from '../engine/aircraft.js'
 import { readdirSync } from 'node:fs'
 import { STATIONS } from './stations.js'
-import { attribute } from './attribution.js'
+import { attribute, ATTRIBUTION_WINDOW_MS } from './attribution.js'
 import { DeviceEvents, DeviceHistory } from './events.js'
 import { RateLimit } from './limits.js'
 import { verifySignature } from '../engine/sign.js'
@@ -74,9 +74,20 @@ const layer = simulated => {
     devices: c.devices, affected: c.state === 'jammed' ? c.affected : 0 }))) : null
   const st = simulated ? [] : STATIONS // station data is real; never mixed into the simulation
   // public output: no network id, and only a short device id for real phones
-  const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(({ net, ...a }) => ({ ...a, device: simulated ? a.device : a.device.slice(0, 6),
-    attribution: a.lat != null ? attribute({ device: a.device, lat: a.lat, lon: a.lon, net, simulated }, store.reports, st) : null }))
+  const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(a => {
+    const attribution = attributionOf(a, simulated, st), { net, attribution: _, ...pub } = a
+    return { ...pub, device: simulated ? a.device : a.device.slice(0, 6), attribution }
+  })
   return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st, events: simulated ? [] : phoneEvents.events.map(e => e.cell ? { ...e, ...cellBounds(e.cell) } : e) }
+}
+// An alarm's "regional or this vehicle?" answer is worked out from reports measured around the alarm time. While
+// witnesses can still arrive (2 min) it is recomputed; after that the last answer is kept, because reports expire
+// from the map after 60 s and later reports say nothing about that moment.
+function attributionOf(a, simulated, stations) {
+  if (a.lat == null) return null
+  if (!a.attribution || a.t == null || Date.now() - a.t <= ATTRIBUTION_WINDOW_MS)
+    a.attribution = attribute({ device: a.device, lat: a.lat, lon: a.lon, net: a.net, simulated, t: a.t }, store.reports, stations)
+  return a.attribution
 }
 const snapshot = () => ({ real: layer(false), sim: layer(true) })
 const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`; for (const c of clients) c.write(msg) }
@@ -169,10 +180,10 @@ function handle(req, res) {
     if (r.state === 'trusted') remember(trusted, r.device, cellOf(r.lat, r.lon))
     const alarm = theftAlarm(r, trusted.get(r.device))
     if (alarm && !alarms.some(a => a.device === alarm.device && a.simulated === sim)) {
-      alarms.push({ ...alarm, simulated: sim, net: sim ? null : net })
+      alarms.push({ ...alarm, simulated: sim, net: sim ? null : net, t }) // t: when the report was measured
       if (alarms.length > 1000) alarms.splice(alarms.findIndex(a => a.simulated === sim), 1)
     }
-    const attribution = r.state !== 'trusted' && !sim ? attribute({ device: r.device, lat: r.lat, lon: r.lon, net }, store.reports, STATIONS) : null
+    const attribution = r.state !== 'trusted' && !sim ? attribute({ device: r.device, lat: r.lat, lon: r.lon, net, t }, store.reports, STATIONS) : null
     if (!sim) { // a finished outage also goes into the permanent record
       const before = phoneEvents.events.at(-1); phoneEvents.add(r, t); history.add(r, t, attribution?.text)
       const ev = phoneEvents.events.at(-1); if (ev && ev !== before) ledger.append('outage', ev) }
@@ -223,7 +234,7 @@ function handle(req, res) {
   // The dashboard demo: a fixed, clearly marked SIMULATED trip. The client chooses nothing in it.
   if (req.method === 'POST' && req.url === '/api/certificate/demo') {
     if (!limits.cert.hit(networkOf(req))) return json(res, { error: 'too many certificates from this network' }, 429)
-    const attr = alarms.filter(a => a.simulated && a.lat != null).map(a => attribute({ device: a.device, lat: a.lat, lon: a.lon, simulated: true }, store.reports, [])).at(-1)
+    const attr = alarms.filter(a => a.simulated && a.lat != null).map(a => attributionOf(a, true, [])).at(-1)
     return issue(res, makeCertificate({ simulated: true, vehicle: 'SIMULATED LT-482', trip: 'Kaunas depot to Garliava (SIMULATED demo, not evidence)', segments: [
       { from: '22:05', to: '02:13', verdict: 'verified' },
       { from: '02:14', to: '02:31', verdict: 'broken', reasons: ['jamming signature', 'GNSS lost while moving', ...(attr ? [attr.text] : [])] },

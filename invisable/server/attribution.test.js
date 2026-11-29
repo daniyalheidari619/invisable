@@ -56,3 +56,33 @@ test('attribution: Kaliningrad-style interference still reads as regional', () =
   assert.equal(attribute(truck, wide).verdict, 'regional') // affected 2 km away as well
   assert.equal(attribute(truck, parked, [{ ...cleanStation[0], state: 'jammed' }]).verdict, 'regional') // the station is hit too
 })
+
+// Build spec B1, time: only evidence from around the alarm time counts (Vlada's rules decide the verdict)
+const T = 1_800_000_000_000, MIN = 60000
+const atT = (device, net, state, dt, dLat = 0) => ({ device, net, cell: cellOf(54.9 + dLat, 23.9), state, simulated: false, t: T + dt })
+const alarm = { device: 'TRUCK', lat: 54.9, lon: 23.9, net: 'tracker-net', t: T }
+const station = (state, periods = []) => [{ code: 'SAKI', lat: 54.95, lon: 23.6, state, periods }]
+const jammedAround = dt => station('jammed', [{ from: T + dt - MIN, to: T + dt + MIN, maxDrop: 15 }])
+
+test('attribution in time: no neighbours + clean station = unknown; 3 clean neighbours = local', () => {
+  assert.equal(attribute(alarm, [], station('clean')).verdict, 'unknown')
+  assert.equal(attribute(alarm, ['a', 'b', 'c'].map((d, i) => atT(d, `n${i}`, 'trusted', -30000))).verdict, 'local')
+})
+test('attribution in time: a station jammed at the alarm time supports regional; one jammed 2 h earlier is ignored', () => {
+  assert.equal(attribute(alarm, [atT('a', 'n1', 'jammed', -30000)], jammedAround(0)).verdict, 'regional')
+  const old = attribute(alarm, [atT('a', 'n1', 'jammed', -30000)], jammedAround(-120 * MIN))
+  assert.notEqual(old.verdict, 'regional'); assert.match(old.text, /SAKI jammed at another time \(ignored\)/)
+  assert.equal(attribute(alarm, [], jammedAround(-120 * MIN)).verdict, 'unknown')
+})
+test('attribution in time: neighbour reports from 5 minutes before or after the alarm are not witnesses', () => {
+  const far = (d, n, dt) => atT(d, n, 'trusted', dt)
+  assert.equal(attribute(alarm, [far('a', 'n1', -5 * MIN), far('b', 'n2', -5 * MIN), far('c', 'n3', 5 * MIN)]).verdict, 'unknown')
+  assert.equal(attribute(alarm, [far('a', 'n1', -90000), far('b', 'n2', 0), far('c', 'n3', 90000)]).verdict, 'local')
+  // a device's report outside the window does not replace its report inside it
+  const twice = [atT('a', 'n1', 'trusted', -30000), atT('a', 'n1', 'jammed', 10 * MIN), atT('b', 'n2', 'trusted', 0), atT('c', 'n3', 'trusted', 0)]
+  assert.equal(attribute(alarm, twice).verdict, 'local')
+})
+test('attribution without an alarm time keeps the earlier behaviour (no time filter)', () => {
+  const { t, ...noTime } = alarm
+  assert.equal(attribute(noTime, [atT('a', 'n1', 'jammed', -120 * MIN)], station('jammed')).verdict, 'regional')
+})

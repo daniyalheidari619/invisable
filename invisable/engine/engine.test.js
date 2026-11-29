@@ -51,13 +51,23 @@ test('time spoofing: satellite time 5 minutes off network time is flagged', () =
   assert.ok(timeOffset([{ gnssUtcMs: 1764240300000, systemUtcMs: 1764240000000 }]).fired)
   assert.ok(!timeOffset([{ gnssUtcMs: 1764240000400, systemUtcMs: 1764240000000 }]).fired)
 })
-test('L1 jammed but L5 clean = amber with advice to switch, not red', () => {
+test('L1 jammed but L5 clean = amber, saying L5 still tracks (nothing is switched by itself), not red', () => {
   const ep = (l1, l5) => ({ sats: [...[0, 1, 2, 3].map(i => ({ id: `G${i}`, band: 'L1', cn0: l1 + i })), ...[0, 1, 2].map(i => ({ id: `E${i}`, band: 'L5', cn0: l5 + i }))] })
   const hist = [...Array(10).fill(ep(38, 36)), ep(15, 35)]
   const b = bandJam(hist)
   assert.ok(b.fired); assert.deepEqual(b.clean, ['L5'])
   const v = verdict([b, cn0Collapse(hist)])
-  assert.equal(v.light, 'amber'); assert.equal(v.advice, 'Switch to L5')
+  assert.equal(v.light, 'amber'); assert.equal(v.advice, 'L1/E1 jammed; L5 still tracking')
+  assert.equal(v.cause, 'L1/E1 jammed; L5/E5 still tracking'); assert.doesNotMatch(`${v.advice} ${v.cause} ${v.action}`, /switch/i)
+})
+test('Galileo is only recommended when its E1 signal is not jammed too (a cab jammer hits GPS L1 and Galileo E1 alike)', () => {
+  const f = id => ({ id, fired: true })
+  const split = verdict([f('gps_galileo_split')])
+  assert.equal(split.advice, 'Use Galileo only'); assert.equal(split.cause, 'GPS flagged untrusted; Galileo consistent')
+  for (const jam of ['cn0_collapse', 'band_jam']) {
+    const v = verdict([f('gps_galileo_split'), { ...f(jam), clean: ['L5'] }])
+    assert.notEqual(v.advice, 'Use Galileo only', jam); assert.doesNotMatch(v.cause, /Galileo consistent/, jam)
+  }
 })
 test('GnssLogger parser: band from carrier frequency, satellite time vs phone time', async () => {
   const { bandOf } = await import('./gnsslogger.js')

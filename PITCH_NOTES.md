@@ -55,7 +55,7 @@ Naming limits first is a strength. Judges break overclaims; they rarely punish a
 | Do not say | Say | Why |
 |---|---|---|
 | "We detect jamming" as the novelty | "Trackers already detect. We answer whose fault it was and seal it." | A €31 Teltonika tracker already separates a cab jammer from a car park (their own documentation). |
-| "38 of 151 aircraft" | "13 of 151 with altitude or speed errors; 25 more stopped updating" | 25 are frozen positions, which can be a receiver coverage gap. |
+| "38 of 151 aircraft" | "At least 10 of 151 reported impossible data; about 25 more went silent" | 25 are frozen positions, which can be a receiver coverage gap. |
 | "Aircraft confirm the ground is jammed" | "Aircraft show what the sky sees" | Our V3 dossier: aircraft and ground are decoupled between about 30 and 455 km. |
 | "EGNOS check" | Nothing, or "recorded, not used for the verdict" | At 55°N a tree line blocks EGNOS. It is not in our verdict code. |
 | "Switches to Galileo" | "Advises using Galileo when GPS and Galileo disagree" | Nothing switches. Cheap jammers hit Galileo E1 too: same frequency as GPS L1. |
@@ -99,6 +99,20 @@ Naming limits first is a strength. Judges break overclaims; they rarely punish a
 4. Backup video of the demo, recorded Sunday morning.
 
 On the live map a single real phone now shows amber at most: after the security patch an area needs two devices on two networks to go red. That is correct behaviour; say it if asked.
+
+## From the review sheet (Sunday, 13:45)
+
+Code items 1 and 3 are merged. No other code changes before submission: they would change the demo numbers an hour before the deadline. The rest is wording.
+
+- **Aircraft number: say "at least 10 of 151".** Counted strictly (altitude more than 1.5 km off, or impossible speed) it is 10 or 11; with our looser 500 m altitude rule it is 13. "At least 10 reported impossible data, speeds up to 1,670 m/s; about 25 more went silent" is true under every count. The demo screen shows more flagged because it also counts the silent ones.
+- **Four answers on the solution slide:** region, a jammer nearby, this vehicle, not enough witnesses.
+- **Competitors row:** "Teltonika detects jamming, tachographs log anomalies. Nobody says whether it was Kaliningrad, a jammer in the car park, or this truck."
+- **Another Challenge 1 team, GNSS Integrity Watch,** does detection with reference stations. Our difference: a verdict for one specific vehicle, plus signed proof.
+- **Limits to say out loud:** a cheap jammer hits GPS and Galileo together (same frequency), so against it the band comparison works, not GPS against Galileo. Near Kaliningrad, GPS has been seen spoofed while Galileo is jammed; our check does not yet treat "Galileo lost, GPS normal" as a spoofing sign. The driver's own phone on another network still counts as a witness.
+- **Business:** do not promise to solve all cargo theft; say "jammer-assisted theft and false alarms from Baltic interference". "Insurers pay" is a hypothesis to validate. A stronger first buyer: security monitoring centres, which must raise an alarm when GPS is lost for more than 7 minutes (TAPA TSR 2026) and need to know "area interference, wait" or "this vehicle, escalate".
+- **Labels:** "169 pilot reports, Jan 2026 (Oro Navigacija via RRT)"; Copernicus "a dense built-up area", not "a tall building"; remove the laser-links row.
+
+After the event: altitude threshold to about 1,500 m, silent aircraft shown amber and left out of the source estimate, companion devices excluded as witnesses, exact clock parsing.
 
 ## Right before submission
 

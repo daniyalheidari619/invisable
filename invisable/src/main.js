@@ -179,12 +179,14 @@ let truckE = [], truckTimer = null
 function clearTruck() { clearInterval(truckTimer); truckE.forEach(e => viewer.entities.remove(e)); truckE = [] }
 // The road it drives: 1.3 km of a real road north-west of Kaunas, [lon, lat] from OpenStreetMap (via OSRM), so the truck never cuts across fields or the river
 const ROAD = [[23.79897, 54.94792], [23.79915, 54.94846], [23.79925, 54.94871], [23.79938, 54.94893], [23.79999, 54.94995], [23.8003, 54.95045], [23.80117, 54.95222], [23.80206, 54.954], [23.80311, 54.95521], [23.80353, 54.95585], [23.80403, 54.95687], [23.80477, 54.95844], [23.80505, 54.95927], [23.80452, 54.95934]]
-const ROAD_M = ROAD.slice(1).map((p, i) => Math.hypot((p[0] - ROAD[i][0]) * 64000, (p[1] - ROAD[i][1]) * 111320)), ROAD_LEN = ROAD_M.reduce((a, b) => a + b)
-function onRoad(k) { // k: 0 = start of the road, 1 = its end
-  let d = k * ROAD_LEN, i = 0; while (i < ROAD_M.length - 1 && d > ROAD_M[i]) d -= ROAD_M[i++]
-  const f = Math.min(1, d / ROAD_M[i]), a = ROAD[i], b = ROAD[i + 1]
-  return Cesium.Cartesian3.fromDegrees(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+// position [lon, lat] at fraction k (0 = start, 1 = end) of a road given as [lon, lat] points
+function along(road, k) {
+  const m = road.slice(1).map((p, i) => Math.hypot((p[0] - road[i][0]) * 64000, (p[1] - road[i][1]) * 111320))
+  let d = k * m.reduce((a, b) => a + b), i = 0; while (i < m.length - 1 && d > m[i]) d -= m[i++]
+  const f = Math.min(1, d / m[i]), a = road[i], b = road[i + 1]
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
 }
+const onRoad = k => Cesium.Cartesian3.fromDegrees(...along(ROAD, k))
 function driveTruck(onDark) {
   clearTruck()
   const C = Cesium.Color, far = Number.POSITIVE_INFINITY, at = onRoad
@@ -240,10 +242,10 @@ import { analyse } from '../engine/analyse.js'
 import { simulate } from '../engine/simulate.js'
 
 let track = null
-function showAnalysis(epochs, label, fixes = []) {
+function showAnalysis(epochs, label, fixes = [], fake = []) {
   if (!epochs.length) { document.getElementById('analysis').innerHTML = '<p class="muted">No satellite measurements found in this file.</p>'; return }
   const { timeline, summary } = analyse(epochs)
-  drawTrack(fixes, timeline)
+  drawTrack(fixes, timeline, fake)
   const W = 270, H = 60, maxC = Math.max(50, ...timeline.map(x => x.medianCn0))
   const pts = timeline.map((x, i) => `${(i / Math.max(1, timeline.length - 1)) * W},${H - (x.medianCn0 / maxC) * (H - 12)}`).join(' ')
   const bars = timeline.map((x, i) => `<rect x="${(i / timeline.length) * W}" y="${H - 8}" width="${W / timeline.length + 0.5}" height="8" fill="${COLORS[x.state]}"/>`).join('')
@@ -266,23 +268,55 @@ document.getElementById('log').onchange = async e => {
   const text = await f.text(), { epochs, fixes } = parseGnssLogger(text); setMode('real'); showAnalysis(epochs, f.name, fixes)
   checkOsnma(text)
 }
-document.getElementById('demo-log').onclick = () => { setMode('sim'); (() => { const ep = simulate({ scenario: 'gps-spoofing', seconds: 90, attackAt: 45 })
-  // SIMULATED drive along Karaliaus Mindaugo pr., Kaunas: one fix per second, coloured by the verdict of that second
-  const fixes = ep.map((e, k) => ({ t: e.t, lat: 54.8935 + k * 0.00004, lon: 23.905 + k * 0.00022 }))
-  showAnalysis(ep, 'SIMULATED GPS-only spoofing recording', fixes) })() }
+// SIMULATED drive along a street in central Kaunas, [lon, lat] from OpenStreetMap (via OSRM): one fix per second, about 10 m/s
+const STREET = [[23.90986, 54.89919], [23.91194, 54.89911], [23.91521, 54.89898], [23.91744, 54.89888], [23.91866, 54.89882], [23.92097, 54.89872], [23.92169, 54.8987], [23.92324, 54.89864], [23.92368, 54.89862]]
+document.getElementById('demo-log').onclick = () => {
+  setMode('sim')
+  const ep = simulate({ scenario: 'gps-spoofing', seconds: 90, attackAt: 45 }), n = ep.length - 1
+  const fixes = ep.map((e, k) => { const [lon, lat] = along(STREET, k / n); return { t: e.t, lat, lon } })
+  // where the faked GPS claims the phone is: it peels away from the street once the spoofer is on
+  const fake = fixes.slice(45).map((f, k) => ({ lat: f.lat + k * k * 0.0000012, lon: f.lon - k * 0.00004 }))
+  showAnalysis(ep, 'SIMULATED GPS-only spoofing recording', fixes, fake)
+}
 
 // The recording's own GPS positions, each coloured by the verdict of the nearest second
-function drawTrack(fixes, timeline) {
-  if (track) { viewer.entities.remove(track); track = null }
+// What each stretch of the track means, in words on the map
+const TRACK = { trusted: 'Signal trusted', uncertain: 'Degraded but usable', jammed: 'Jammed: no position', spoofed: 'Spoofed: position faked' }
+let trackTimer = null
+function drawTrack(fixes, timeline, fake = []) {
+  clearInterval(trackTimer)
+  if (track) { viewer.entities.values.filter(e => e.parent === track).forEach(e => viewer.entities.remove(e)); viewer.entities.remove(track); track = null }
   const pts = fixes.filter(f => Number.isFinite(f.lat) && Number.isFinite(f.lon) && f.provider !== 'NLP')
   if (pts.length < 2 || !timeline.length) return
-  const stateAt = t => timeline.reduce((best, x) => Math.abs(x.t - t) < Math.abs(best.t - t) ? x : best).state
+  const C = Cesium.Color, far = Number.POSITIVE_INFINITY, pos = p => Cesium.Cartesian3.fromDegrees(p.lon, p.lat)
+  const at = t => timeline.reduce((best, x) => Math.abs(x.t - t) < Math.abs(best.t - t) ? x : best)
+  const text = (t, dy) => ({ text: t, font: '600 13px system-ui', fillColor: C.WHITE, outlineColor: C.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, dy), disableDepthTestDistance: far })
+  const dot = (p, color, size, label, dy = 18) => viewer.entities.add({ parent: track, position: pos(p), point: { pixelSize: size, color, outlineColor: C.BLACK, outlineWidth: 2, disableDepthTestDistance: far }, label: text(label, dy) })
   track = new Cesium.Entity()
   viewer.entities.add(track)
   for (let i = 1; i < pts.length; i++) viewer.entities.add({ parent: track, polyline: {
     positions: Cesium.Cartesian3.fromDegreesArray([pts[i - 1].lon, pts[i - 1].lat, pts[i].lon, pts[i].lat]),
-    width: 6, clampToGround: true, material: Cesium.Color.fromCssColorString(COLORS[stateAt(pts[i].t)]) } })
-  viewer.flyTo(track, { duration: 1.5 })
+    width: 7, clampToGround: true, material: C.fromCssColorString(COLORS[at(pts[i].t).state]) } })
+  // a label where the verdict changes and stays changed (3 s or more), so the colours explain themselves; the first six only
+  dot(pts[0], C.WHITE, 8, 'Start')
+  let n = 0
+  for (let i = 1; i < pts.length - 2 && n < 6; i++) { const x = at(pts[i].t)
+    if (x.state !== at(pts[i - 1].t).state && at(pts[i + 2].t).state === x.state) { n++; dot(pts[i], C.fromCssColorString(COLORS[x.state]), 10, `${TRACK[x.state]}${x.advice ? ` · ${x.advice}` : ''}`) } }
+  if (fake.length > 1) { // simulation only
+    viewer.entities.add({ parent: track, polyline: { positions: fake.map(pos), width: 4, clampToGround: true, material: new Cesium.PolylineDashMaterialProperty({ color: C.fromCssColorString(COLORS.spoofed), dashLength: 14 }) } })
+    dot(fake.at(-1), C.fromCssColorString(COLORS.spoofed), 8, 'Where the faked GPS says it is', -18)
+  }
+  // the phone itself replays the recording along the track in about 8 s
+  const phone = dot(pts[0], C.WHITE, 14, '', -22), t0 = Date.now()
+  trackTimer = setInterval(() => {
+    const i = Math.min(pts.length - 1, Math.floor((Date.now() - t0) / 8000 * pts.length)), st = at(pts[i].t).state
+    phone.position = pos(pts[i]); phone.point.color = C.fromCssColorString(COLORS[st]); phone.label.text = `Phone · ${st}`
+    if (i === pts.length - 1) clearInterval(trackTimer)
+  }, 80)
+  // frame the whole track from the south, tilted 45°
+  const lats = pts.map(p => p.lat), lons = pts.map(p => p.lon), lat = (Math.min(...lats) + Math.max(...lats)) / 2, lon = (Math.min(...lons) + Math.max(...lons)) / 2
+  const h = Math.max(600, 1.3 * Math.hypot((Math.max(...lons) - Math.min(...lons)) * 64000, (Math.max(...lats) - Math.min(...lats)) * 111320))
+  viewer.camera.flyTo({ duration: 1.5, destination: Cesium.Cartesian3.fromDegrees(lon, lat - h / 111320, h), orientation: { pitch: Cesium.Math.toRadians(-45) } })
 }
 
 // Galileo OSNMA: are this recording's Galileo navigation messages cryptographically signed and verified?
@@ -393,7 +427,7 @@ const STEPS = [
     () => { setMode('real'); showTab('investigate'); serverHasAircraft ? click('show-aircraft') : click('air-csv') }, 'aircraft'],
   ['Phones find the jammer', 'sim', 'Aircraft only see interference from high up. On the ground, phones do: a hidden jammer in Kaunas. The network finds it to within a few hundred metres.',
     () => { if (aircraftE.length) hideAircraft(); setMode('sim'); showTab('alerts'); click('zoom-home'); click('sim-jam') }, 'source'],
-  ['Inside one phone', 'sim', 'A cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and advises "use Galileo only". The L5/E5 band gives an extra independent check.',
+  ['Inside one phone', 'sim', 'Follow the phone along the street: halfway, a cheap spoofer starts pulling its GPS position away (dashed line), but Galileo stays consistent. inVisable turns amber and advises "use Galileo only". The L5/E5 band gives an extra independent check.',
     () => { fetch('/api/sim/reset', { method: 'POST' }).catch(() => {}); if (truthE) { viewer.entities.remove(truthE); truthE = null } // the jammer of step 2 leaves the map
       showTab('investigate'); click('demo-log') }, 'analysis'],
   ['A vehicle goes dark', 'sim', 'Watch the truck: it drives with a full signal, then the driver switches a jammer on, the signal fades and it goes dark while moving. Four vehicles nearby still report normally, so this is not the regional interference the aircraft showed in step 1: the verdict is "this vehicle only" and an alarm is raised.',

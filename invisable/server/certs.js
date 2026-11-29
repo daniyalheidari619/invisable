@@ -1,6 +1,6 @@
 // Module 8: Proof of Location certificates. A trip summary with a trust verdict per segment, signed with Ed25519.
 // Anyone with the public key can check it was issued by inVisable and not changed afterwards.
-import { generateKeyPairSync, sign, verify, createPublicKey, createPrivateKey } from 'node:crypto'
+import { generateKeyPairSync, sign, verify, createPublicKey, createPrivateKey, createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { canonical } from '../engine/canonical.js'
 
@@ -15,18 +15,37 @@ function loadKey() {
 }
 const { publicKey, privateKey } = loadKey()
 export const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' })
+// Which key signed a certificate: the first 16 hex characters of sha256(public key PEM), also shown in the README
+export const keyIdOf = pem => createHash('sha256').update(pem).digest('hex').slice(0, 16)
+export const keyId = keyIdOf(publicKeyPem)
+
+// What a certificate may contain. The server builds every certificate itself; these limits are a safety net.
+export const MAX_SEGMENTS = 50
+export const VERDICTS = ['verified', 'broken', 'inconclusive']
+const MAX_TEXT = 120
+// What the signature does and does not cover, stated inside the signed body itself
+export const BASIS = 'device-reported verdicts, not independently re-measured'
+const text = v => { const s = String(v ?? ''); return s.length > MAX_TEXT ? s.slice(0, MAX_TEXT - 1) + '…' : s }
+// An Ed25519 signature is 64 bytes: exactly 86 base64 characters and "==". Node's base64 decoder skips junk
+// characters and missing padding, so without this some edited signatures still verified.
+const SIGNATURE = /^[A-Za-z0-9+/]{86}==$/
 
 export function makeCertificate(trip, now = new Date()) {
   // trip is built by the server (from accepted signed reports, or the fixed demo); never pass a client body here
-  const body = { issuer: 'inVisable', issuedAt: now.toISOString(), vehicle: String(trip.vehicle), trip: String(trip.trip),
-    ...(trip.simulated ? { simulated: true } : {}),
-    segments: trip.segments.map(s => ({ from: s.from, to: s.to, verdict: s.verdict, reasons: s.reasons ?? [] })) }
+  if (!Array.isArray(trip?.segments) || !trip.segments.length || trip.segments.length > MAX_SEGMENTS) throw new Error(`a certificate needs 1 to ${MAX_SEGMENTS} segments`)
+  for (const s of trip.segments) if (!s || typeof s !== 'object' || !VERDICTS.includes(s.verdict)) throw new Error(`segment verdict must be one of ${VERDICTS.join(', ')}`)
+  const vehicle = text(trip.vehicle)
+  const body = { issuer: 'inVisable', issuedAt: now.toISOString(), keyId, basis: BASIS,
+    simulated: trip.simulated === true || vehicle.startsWith('SIMULATED'), vehicle, trip: text(trip.trip),
+    segments: trip.segments.map(s => ({ from: text(s.from), to: text(s.to), verdict: s.verdict, reasons: (s.reasons ?? []).slice(0, 10).map(text) })) }
   return { ...body, signature: sign(null, Buffer.from(canonical(body)), privateKey).toString('base64') }
 }
 
 export function verifyCertificate(cert, pem = publicKeyPem) {
   try {
+    if (!cert || typeof cert !== 'object' || Array.isArray(cert)) return false
     const { signature, ...body } = cert
+    if (typeof signature !== 'string' || !SIGNATURE.test(signature)) return false
     return verify(null, Buffer.from(canonical(body)), createPublicKey(pem), Buffer.from(signature, 'base64'))
   } catch { return false }
 }

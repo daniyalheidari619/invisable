@@ -10,27 +10,34 @@ import { join, dirname } from 'node:path'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { CellStore, validReport, cellOf, cellBounds } from './cells.js'
 import { IncidentLog } from './intel.js'
-import { makeCertificate, verifyCertificate, publicKeyPem } from './certs.js'
+import { makeCertificate, verifyCertificate, publicKeyPem, MAX_SEGMENTS } from './certs.js'
 import { theftAlarm } from './theft.js'
 import { ReportVerifier } from './signing.js'
 import { locateSource } from '../engine/source.js'
 import { parseCsv, analyseAircraft, locateSourcesFromAircraft, fromStateVectors } from '../engine/aircraft.js'
 import { readdirSync } from 'node:fs'
 import { STATIONS } from './stations.js'
-import { attribute } from './attribution.js'
+import { attribute, ATTRIBUTION_WINDOW_MS } from './attribution.js'
 import { DeviceEvents, DeviceHistory } from './events.js'
 import { RateLimit } from './limits.js'
 import { verifySignature } from '../engine/sign.js'
 import { Ledger } from './ledger.js'
 
+// Last resort: an unexpected error is logged and the server keeps running. Each request also answers 500 itself (handle()).
+process.on('uncaughtException', e => console.error('uncaught', e))
+process.on('unhandledRejection', e => console.error('unhandled', e))
+
 const PORT = +process.env.PORT || 8787
 // MIN_DEVICES: a real area is shown only once this many devices reported there (privacy). Set MIN_DEVICES=1 for a demo with one phone.
-const store = new CellStore({ minDevices: process.env.MIN_DEVICES ? Math.max(1, +process.env.MIN_DEVICES || 1) : 3 })
+// Limits can be raised for an event through the environment (default in brackets):
+//   MAX_PER_NETWORK (5) devices one network counts for per area · SIM_REPORTS_PER_10MIN (3000) simulated reports per network
+const envInt = (name, fallback) => { const v = parseInt(process.env[name], 10); return Number.isFinite(v) && v > 0 ? v : fallback }
+const store = new CellStore({ minDevices: process.env.MIN_DEVICES ? Math.max(1, +process.env.MIN_DEVICES || 1) : 3, maxPerNetwork: envInt('MAX_PER_NETWORK', 5) })
 const intel = { real: new IncidentLog(), sim: new IncidentLog() }, alarms = [], verifier = new ReportVerifier(process.env.MAX_NEW_PER_HOUR ? { maxNewPerHour: Math.max(1, +process.env.MAX_NEW_PER_HOUR || 30) } : {}) // MAX_NEW_PER_HOUR: new phones per network per hour (default 30); raise it for an event where everyone shares one Wi-Fi
 // real and simulated theft-alarm state never mix: a simulated report cannot change a real vehicle's alarm
 const lastTrustedCell = { real: new Map(), sim: new Map() }
 const clients = new Set(), phoneEvents = new DeviceEvents(), history = new DeviceHistory(), issued = new Map()
-const limits = { sim: new RateLimit(600, 600000), cert: new RateLimit(20, 3600000), osnma: new RateLimit(5, 3600000) }
+const limits = { sim: new RateLimit(envInt('SIM_REPORTS_PER_10MIN', 3000), 600000), cert: new RateLimit(20, 3600000), osnma: new RateLimit(5, 3600000) }
 let osnmaBusy = false
 const remember = (map, k, v, max = 100000) => { map.delete(k); map.set(k, v); if (map.size > max) map.delete(map.keys().next().value) }
 // Permanent record next to the signing key (the persistent disk): certificates and real outages come back after a restart
@@ -67,9 +74,20 @@ const layer = simulated => {
     devices: c.devices, affected: c.state === 'jammed' ? c.affected : 0 }))) : null
   const st = simulated ? [] : STATIONS // station data is real; never mixed into the simulation
   // public output: no network id, and only a short device id for real phones
-  const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(({ net, ...a }) => ({ ...a, device: simulated ? a.device : a.device.slice(0, 6),
-    attribution: a.lat != null ? attribute({ device: a.device, lat: a.lat, lon: a.lon, net, simulated }, store.reports, st) : null }))
+  const live = alarms.filter(a => a.simulated === simulated).slice(-5).map(a => {
+    const attribution = attributionOf(a, simulated, st), { net, attribution: _, ...pub } = a
+    return { ...pub, device: simulated ? a.device : a.device.slice(0, 6), attribution }
+  })
   return { cells, source, campaigns: log.campaigns(), alarms: live, stations: st, events: simulated ? [] : phoneEvents.events.map(e => e.cell ? { ...e, ...cellBounds(e.cell) } : e) }
+}
+// An alarm's "regional or this vehicle?" answer is worked out from reports measured around the alarm time. While
+// witnesses can still arrive (2 min) it is recomputed; after that the last answer is kept, because reports expire
+// from the map after 60 s and later reports say nothing about that moment.
+function attributionOf(a, simulated, stations) {
+  if (a.lat == null) return null
+  if (!a.attribution || a.t == null || Date.now() - a.t <= ATTRIBUTION_WINDOW_MS)
+    a.attribution = attribute({ device: a.device, lat: a.lat, lon: a.lon, net: a.net, simulated, t: a.t }, store.reports, stations)
+  return a.attribution
 }
 const snapshot = () => ({ real: layer(false), sim: layer(true) })
 const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`; for (const c of clients) c.write(msg) }
@@ -77,7 +95,16 @@ const broadcast = () => { const msg = `data: ${JSON.stringify(snapshot())}\n\n`;
 const readJson = (req, cb) => {
   let body = ''
   req.on('data', c => { body += c; if (body.length > 20000) req.destroy() })
-  req.on('end', () => { let v; try { v = JSON.parse(body) } catch { v = null } cb(v) })
+  req.on('end', () => {
+    let v; try { v = JSON.parse(body) } catch { v = null }
+    Promise.resolve().then(() => cb(v)).catch(e => fail(req.res, e))
+  })
+}
+// An error inside a request: log it, answer 500 if nothing was sent yet, keep serving everyone else
+function fail(res, e) {
+  console.error('request failed', e)
+  if (res && !res.headersSent) { res.statusCode = 500; res.setHeader('content-type', 'application/json'); res.end('{"error":"internal error"}') }
+  else if (res && !res.writableEnded) res.end()
 }
 // Galileo OSNMA: run OSNMAlib (tools/osnma_check.py) on an uploaded Android GnssLogger file
 const TOOLS = new URL('../tools/', import.meta.url).pathname
@@ -132,9 +159,12 @@ async function tle(id) { const c = tleCache.get(id); if (c && Date.now() - c.at 
   if (!r.ok || !/^1 /m.test(text)) { if (c) return c.text; throw new Error('status ' + r.status) }   // keep serving the last good set if a refresh fails
   tleCache.set(id, { at: Date.now(), text }); return text }
 Promise.all(TLE_IDS.map(tle)).then(() => console.log('celestrak: live element sets ok'), e => console.log('celestrak: unavailable from this server:', e.message))
-const server = http.createServer((req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Headers', 'content-type'); return res.end() }
+const server = http.createServer((req, res) => { req.res = res; try { handle(req, res) } catch (e) { fail(res, e) } })
+function handle(req, res) {
+  // Other websites may read the public data (GET), but not send anything: no CORS headers on POST or its preflight,
+  // so a browser refuses a cross-site POST. Our own pages are on the same origin and need none.
+  if (req.method === 'GET' || req.method === 'HEAD') res.setHeader('Access-Control-Allow-Origin', '*')
+  if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end() }
   if (req.method === 'POST' && req.url === '/api/report') return readJson(req, async r => {
     if (!validReport(r)) return json(res, { error: 'invalid report' }, 400)
     // simulated demo reports go only to the simulation layer, under SIMULATED-… ids that no real phone can have
@@ -150,10 +180,10 @@ const server = http.createServer((req, res) => {
     if (r.state === 'trusted') remember(trusted, r.device, cellOf(r.lat, r.lon))
     const alarm = theftAlarm(r, trusted.get(r.device))
     if (alarm && !alarms.some(a => a.device === alarm.device && a.simulated === sim)) {
-      alarms.push({ ...alarm, simulated: sim, net: sim ? null : net })
+      alarms.push({ ...alarm, simulated: sim, net: sim ? null : net, t }) // t: when the report was measured
       if (alarms.length > 1000) alarms.splice(alarms.findIndex(a => a.simulated === sim), 1)
     }
-    const attribution = r.state !== 'trusted' && !sim ? attribute({ device: r.device, lat: r.lat, lon: r.lon, net }, store.reports, STATIONS) : null
+    const attribution = r.state !== 'trusted' && !sim ? attribute({ device: r.device, lat: r.lat, lon: r.lon, net, t }, store.reports, STATIONS) : null
     if (!sim) { // a finished outage also goes into the permanent record
       const before = phoneEvents.events.at(-1); phoneEvents.add(r, t); history.add(r, t, attribution?.text)
       const ev = phoneEvents.events.at(-1); if (ev && ev !== before) ledger.append('outage', ev) }
@@ -177,8 +207,12 @@ const server = http.createServer((req, res) => {
     const ok = s && typeof s.code === 'string' && s.code.length <= 9 && ['clean', 'jammed', 'unknown'].includes(s.state) && Array.isArray(s.periods)
     if (!ok) return json(res, { error: 'invalid station result' }, 400)
     let st = STATIONS.find(x => x.code === s.code.toUpperCase())
-    if (!st) { if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return json(res, { error: 'unknown station: needs lat/lon' }, 400); st = { code: s.code.toUpperCase(), name: s.code, approximate: false }; STATIONS.push(st) }
-    Object.assign(st, { state: s.state, periods: s.periods.slice(0, 50), baseline: s.baseline ?? null },
+    if (!st) return json(res, { error: `unknown station ${s.code}: only the built-in reference stations can be updated` }, 400) // no new stations from requests
+    // periods as engine/rinex.js makes them ({ from, to, maxDrop }, numbers only): stored rebuilt, never as sent
+    const num = Number.isFinite
+    if (!s.periods.every(p => p && num(p.from) && num(p.to) && p.to >= p.from && num(p.maxDrop)) || (s.baseline != null && !num(s.baseline)))
+      return json(res, { error: 'invalid station periods: expected [{ from, to, maxDrop }] with numbers' }, 400)
+    Object.assign(st, { state: s.state, periods: s.periods.slice(0, 50).map(p => ({ from: p.from, to: p.to, maxDrop: p.maxDrop })), baseline: s.baseline ?? null },
       Number.isFinite(s.lat) && Number.isFinite(s.lon) ? { lat: s.lat, lon: s.lon, approximate: false } : {})
     broadcast(); json(res, { ok: true, station: st })
   })
@@ -186,9 +220,11 @@ const server = http.createServer((req, res) => {
   // every segment comes from the signed reports this server accepted from that phone. Nothing in the body is signed.
   if (req.method === 'POST' && req.url === '/api/certificate') return readJson(req, async q => {
     if (!limits.cert.hit(networkOf(req))) return json(res, { error: 'too many certificates from this network' }, 429)
-    if (!q || q.kind !== 'certificate' || !Number.isFinite(q.t) || Math.abs(Date.now() - q.t) > 120000 || !(await verifySignature(q)))
+    if (!q || typeof q !== 'object' || Array.isArray(q) || q.kind !== 'certificate' || typeof q.device !== 'string' || typeof q.sig !== 'string')
+      return json(res, { error: 'invalid certificate request: send { kind: "certificate", t } signed with the phone key' }, 400)
+    if (!Number.isFinite(q.t) || Math.abs(Date.now() - q.t) > 120000 || !(await verifySignature(q)))
       return json(res, { error: 'send a fresh certificate request signed with the phone key' }, 401)
-    const periods = history.periods(q.device)
+    const periods = history.periods(q.device).slice(-MAX_SEGMENTS) // the most recent periods
     if (!periods.length) return json(res, { error: 'no reports from this phone yet' }, 404)
     const hms = t => new Date(t).toISOString().slice(11, 19)
     issue(res, makeCertificate({ vehicle: `Phone ${q.device.slice(0, 6)}`, trip: `Signal record ${new Date(periods[0].from).toISOString().slice(0, 10)} (times UTC)`,
@@ -198,7 +234,7 @@ const server = http.createServer((req, res) => {
   // The dashboard demo: a fixed, clearly marked SIMULATED trip. The client chooses nothing in it.
   if (req.method === 'POST' && req.url === '/api/certificate/demo') {
     if (!limits.cert.hit(networkOf(req))) return json(res, { error: 'too many certificates from this network' }, 429)
-    const attr = alarms.filter(a => a.simulated && a.lat != null).map(a => attribute({ device: a.device, lat: a.lat, lon: a.lon, simulated: true }, store.reports, [])).at(-1)
+    const attr = alarms.filter(a => a.simulated && a.lat != null).map(a => attributionOf(a, true, [])).at(-1)
     return issue(res, makeCertificate({ simulated: true, vehicle: 'SIMULATED LT-482', trip: 'Kaunas depot to Garliava (SIMULATED demo, not evidence)', segments: [
       { from: '22:05', to: '02:13', verdict: 'verified' },
       { from: '02:14', to: '02:31', verdict: 'broken', reasons: ['jamming signature', 'GNSS lost while moving', ...(attr ? [attr.text] : [])] },
@@ -236,12 +272,16 @@ const server = http.createServer((req, res) => {
   // built dashboard (npm run build) so one server can host everything online
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
     '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.xml': 'application/xml', '.woff2': 'font/woff2' }
-  const path = decodeURIComponent(req.url.split('?')[0]), file = join('dist', path === '/' ? 'index.html' : path)
+  let path; try { path = decodeURIComponent(req.url.split('?')[0]) } catch { res.statusCode = 400; return res.end() }
+  const file = join('dist', path === '/' ? 'index.html' : path)
   if (req.method === 'GET' && !path.includes('..') && existsSync(file) && !file.endsWith('/')) {
     try { const body = readFileSync(file); res.setHeader('content-type', MIME[file.slice(file.lastIndexOf('.'))] ?? 'application/octet-stream'); return res.end(body) } catch { /* a directory: fall through */ }
   }
   res.statusCode = 404; res.end()
-})
+}
 setInterval(broadcast, 5000) // expire old reports on the map even when nobody reports
 
+// A server that cannot start (port taken, no permission) must exit, so the host restarts it; the guards above are only for
+// errors while serving requests. Without this, the uncaughtException guard kept a server running that listened nowhere.
+server.on('error', e => { console.error('server cannot start:', e.message); process.exit(1) })
 if (import.meta.url === `file://${process.argv[1]}`) server.listen(PORT, () => console.log(`inVisable server on :${PORT}`))

@@ -24,10 +24,24 @@
       const { valid } = cert ? await (await fetch('/api/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: text })).json() : { valid: false }
       const r = document.getElementById('result')
       r.className = 'banner ' + (valid ? 'okbg' : 'badbg')
-      r.innerHTML = valid ? '<b>VALID</b><br><span>Signed by inVisable · not modified</span>' : '<b>NOT VALID</b><br><span>Changed, damaged, or not issued by inVisable</span>'
-      if (valid && cert.simulated) r.innerHTML += '<br><span>SIMULATED demo certificate: not evidence of a real trip</span>'
-      document.getElementById('details').innerHTML = cert && valid ? `<p><b>${cert.vehicle}</b> · ${cert.trip} · issued ${new Date(cert.issuedAt).toLocaleString()}</p>
-        <table>${cert.segments.map(s => `<tr><td>${s.from}–${s.to}</td><td class="${s.verdict}">${s.verdict === 'verified' ? 'signal trusted' : 'signal lost or faked'}</td><td>${(s.reasons || []).join('. ')}</td></tr>`).join('')}</table>` : ''
+      // Everything from the certificate is put on the page as text (textContent), never as HTML:
+      // a certificate is a file anyone can send, and its fields must not be able to run code here.
+      const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e }
+      r.replaceChildren(el('b', valid ? 'VALID' : 'NOT VALID'), el('br'),
+        el('span', valid ? 'Signed by inVisable · not modified since signing · does not by itself prove the sensor readings were genuine'
+          : 'Changed, damaged, or not issued by inVisable'))
+      if (valid && cert.simulated) r.append(el('br'), el('span', 'SIMULATED demo certificate: not evidence of a real trip'))
+      const details = document.getElementById('details'); details.replaceChildren()
+      if (!cert || !valid) return
+      const head = el('p'); head.append(el('b', String(cert.vehicle)), ` · ${cert.trip} · issued ${new Date(cert.issuedAt).toLocaleString()}`)
+      const WHAT = { verified: 'signal trusted', broken: 'signal lost or faked', inconclusive: 'inconclusive' }
+      const table = el('table')
+      for (const s of cert.segments ?? []) {
+        const row = el('tr')
+        row.append(el('td', `${s.from}–${s.to}`), el('td', WHAT[s.verdict] ?? String(s.verdict), WHAT[s.verdict] ? s.verdict : null), el('td', (s.reasons || []).join('. ')))
+        table.append(row)
+      }
+      details.append(head, table)
     }
     document.getElementById('f').onchange = async e => check(await e.target.files[0].text())
     // the server's permanent record: every certificate is chained to the one before, so past entries cannot be changed quietly

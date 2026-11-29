@@ -9,16 +9,22 @@
 // too" does not mean "regional". Affected devices only close to the vehicle, while devices further away or the
 // reference station are clean, point to a jammer near the vehicle. Device positions are cell centres (cells are about
 // 1 km), so "close" means within nearM = 1.5 km.
+//
+// Time (build spec B1): with the alarm time t, only reports measured within windowMs (2 min) of it count, and a station
+// counts as jammed only if one of its interference periods overlaps that window. A station jammed at another time is
+// ignored, so an old RINEX result cannot make today's alarm "regional". Without t, nothing is filtered by time.
 import { haversine } from '../engine/checks.js'
 import { cellBounds } from './cells.js'
 
 const centre = key => { const b = cellBounds(key); return { lat: (b.south + b.north) / 2, lon: (b.west + b.east) / 2 } }
 const km = m => `${(m / 1000).toFixed(1)} km`
 
-export function attribute({ device, lat, lon, net = null, simulated = false }, reports, stations = [],
-  { radiusM = 3000, stationM = 30000, minOthers = 3, nearM = 1500 } = {}) {
+export const ATTRIBUTION_WINDOW_MS = 120000
+export function attribute({ device, lat, lon, net = null, simulated = false, t = null }, reports, stations = [],
+  { radiusM = 3000, stationM = 30000, minOthers = 3, nearM = 1500, windowMs = ATTRIBUTION_WINDOW_MS } = {}) {
+  const inWindow = time => t == null || (Number.isFinite(time) && Math.abs(time - t) <= windowMs)
   const latest = new Map()
-  for (const r of reports) if (r.device !== device && r.simulated === simulated) latest.set(r.device, r)
+  for (const r of reports) if (r.device !== device && r.simulated === simulated && inWindow(r.t)) latest.set(r.device, r)
   // one vote per network (its most recent nearby report); the simulation has no networks, so each device is its own
   const byNet = new Map()
   for (const r of latest.values()) {
@@ -32,8 +38,10 @@ export function attribute({ device, lat, lon, net = null, simulated = false }, r
   const hit = near.filter(r => r.state !== 'trusted'), fine = near.filter(r => r.state === 'trusted')
   const hitFar = hit.filter(r => r.d > nearM), fineFar = fine.filter(r => r.d > nearM)
   const st = stations.filter(s => s.state !== 'no data' && haversine(s, { lat, lon }) <= stationM)
-  const dirty = st.filter(s => s.state === 'jammed'), clean = st.filter(s => s.state === 'clean')
-  const stText = st.length ? ` Station ${st.map(s => `${s.code} ${s.state}`).join(', ')}.` : ''
+  const jammedNow = s => s.state === 'jammed' && (t == null || (s.periods ?? []).some(p => p.from <= t + windowMs && p.to >= t - windowMs))
+  const dirty = st.filter(jammedNow), clean = st.filter(s => s.state === 'clean')
+  const stState = s => s.state === 'jammed' && !jammedNow(s) ? 'jammed at another time (ignored)' : s.state
+  const stText = st.length ? ` Station ${st.map(s => `${s.code} ${stState(s)}`).join(', ')}.` : ''
   const what = `independent device${near.length === 1 ? '' : 's'} within ${radiusM / 1000} km`
   const many = hit.length >= 2 && hit.length * 2 >= near.length
 

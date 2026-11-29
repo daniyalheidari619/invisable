@@ -13,33 +13,41 @@
     <a class="tag link" href="/optical.html" target="_blank" title="Deliver the proof over light, not jammable radio">Optical backbone →</a>
     <span class="toggle"><button id="mode-real" class="on">Real data</button><button id="mode-sim">Simulation</button></span>
     <button id="demo-start" class="demo-btn">▶ Demo</button><span id="clock" class="mono"></span></header>
-  <div id="demo-bar" hidden><span id="demo-step" class="mono"></span><p id="demo-text"></p><button id="demo-next">Next →</button> <button id="demo-exit">Exit</button></div>
+  <div id="demo-bar" hidden role="dialog" aria-label="Guided tour">
+    <div id="demo-progress"></div>
+    <div class="demo-head"><span id="demo-kind" class="chip"></span><span id="demo-step"></span><button id="demo-exit" aria-label="Close tour">×</button></div>
+    <h2 id="demo-title"></h2><p id="demo-text"></p>
+    <div class="demo-foot"><button id="demo-next">Next</button></div></div>
   <aside id="panel">
     <nav id="tabs"><button data-tab="alerts" class="on">Alerts</button><button data-tab="investigate">Investigate</button><button data-tab="evidence">Evidence</button></nav>
-    <section data-tab="alerts"><h3>Alerts</h3>
-      <p class="intro">inVisable spots GPS/Galileo jamming and spoofing from phones and aircraft, finds the source and signs the evidence. Press <b>▶ Demo</b> for a 5-step tour.</p>
+    <section data-tab="alerts">
       <div id="alarms"></div><div id="source"></div>
       <div id="alerts"><p class="muted">No attacks detected.</p></div><div id="campaigns"></div><div id="events"></div>
-      <div id="sim-tools" hidden><p class="muted small">SIMULATION: nothing here is real data.</p>
-        <button id="sim-jam">Simulate hidden jammer</button> <button id="sim-spoof">Simulate spoofing campaign</button> <button id="sim-theft">Simulate theft</button> <button id="sim-waste">Simulate vehicle going dark</button></div></section>
-    <section data-tab="investigate" class="real-only" id="aircraft-tools"><h3>Aircraft · ADS-B</h3>
-      <button id="show-aircraft">Recorded aircraft (10 Nov)</button> <button id="live-aircraft">Live aircraft</button>
-      <label class="small muted" style="display:block;margin-top:8px">or open an OpenSky CSV: <input type="file" id="air-csv" accept=".csv" /></label>
-      <div id="aircraft"></div></section>
-    <section data-tab="investigate" class="real-only"><h3>Reference stations · LitPOS</h3>
-      <label class="small muted">Open station RINEX files (.obs / .rnx / .YYo): <input type="file" id="rinex-file" multiple /></label>
-      <div id="rinex-out"></div><div id="stations-out"></div></section>
-    <section data-tab="investigate"><h3>Imagery detections</h3>
-      <label class="small muted">Open a GeoJSON export (e.g. FlyPix AI): <input type="file" id="imagery-file" accept=".geojson,.json" /></label>
-      <div id="imagery-out"></div></section>
-    <section data-tab="evidence"><h3>Threat intel &amp; evidence</h3>
+      <details id="sim-tools" class="fold" hidden open><summary><b>Simulate an attack</b><span class="chip sim">not real data</span></summary>
+        <div class="btns"><button id="sim-jam">Hidden jammer</button><button id="sim-spoof">Spoofing campaign</button><button id="sim-theft">Theft</button><button id="sim-waste">Vehicle going dark</button></div></details></section>
+    <!-- one source at a time: opening a menu closes the others (same name) -->
+    <section data-tab="investigate">
+      <details class="fold" name="inv" id="aircraft-tools"><summary><b>Aircraft</b><small>ADS-B</small></summary>
+        <div class="btns"><button id="show-aircraft">Recorded aircraft (10 Nov)</button><button id="live-aircraft">Live aircraft</button></div>
+        <label class="file">or open an OpenSky CSV <input type="file" id="air-csv" accept=".csv" /></label>
+        <div id="aircraft"></div></details>
+      <details class="fold" name="inv"><summary><b>Reference stations</b><small>LitPOS</small></summary>
+        <label class="file">Station RINEX files (.obs / .rnx / .YYo) <input type="file" id="rinex-file" multiple /></label>
+        <div id="rinex-out"></div><div id="stations-out"></div></details>
+      <details class="fold" name="inv"><summary><b>Imagery detections</b><small>GeoJSON</small></summary>
+        <label class="file">A GeoJSON export (e.g. FlyPix AI) <input type="file" id="imagery-file" accept=".geojson,.json" /></label>
+        <div id="imagery-out"></div></details>
+      <details class="fold" name="inv"><summary><b>Check a recording</b><small>GnssLogger</small></summary>
+        <label class="file">An Android GnssLogger file <input type="file" id="log" accept=".txt,.log,.csv" /></label>
+        <div class="btns"><button id="demo-log">Demo recording</button></div>
+        <div id="analysis"></div></details></section>
+    <section data-tab="evidence">
       <a class="linkrow" href="/api/stix" download>STIX 2.1 bundle (real incidents)</a>
       <a class="linkrow" href="/verify.html" target="_blank">Verify a certificate</a>
-      <button id="make-cert">Demo trip certificate</button><div id="cert-out"></div></section>
-    <section data-tab="investigate"><h3>Check a recording</h3>
-      <input type="file" id="log" accept=".txt,.log,.csv" /> <button id="demo-log">Demo recording</button>
-      <div id="analysis"></div></section>
-    <p class="muted small">Simulated data is labelled SIMULATED. Phones join at <code>/phone.html</code>.</p>
+      <div class="btns"><button id="make-cert">Demo trip certificate</button></div><div id="cert-out"></div></section>
+    <details class="fold" id="about"><summary><b>About this map</b></summary>
+      <p>inVisable spots GPS/Galileo jamming and spoofing from phones and aircraft, finds the source and signs the evidence. Press <b>▶ Demo</b> for a 6-step tour.</p>
+      <p class="muted small">Simulated data is labelled SIMULATED. Phones join at <code>/phone.html</code>.</p></details>
   </aside>
   <div id="zoom"><button id="zoom-in" title="Zoom in (+)">+</button><button id="zoom-out" title="Zoom out (−)">−</button><button id="zoom-home" title="Back to Kaunas">⌂</button></div>
   <div id="legend"><span><i style="background:#22b8dd"></i>trusted</span><span><i style="background:#ffd24a"></i>uncertain</span>

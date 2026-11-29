@@ -281,4 +281,7 @@ function handle(req, res) {
 }
 setInterval(broadcast, 5000) // expire old reports on the map even when nobody reports
 
+// A server that cannot start (port taken, no permission) must exit, so the host restarts it; the guards above are only for
+// errors while serving requests. Without this, the uncaughtException guard kept a server running that listened nowhere.
+server.on('error', e => { console.error('server cannot start:', e.message); process.exit(1) })
 if (import.meta.url === `file://${process.argv[1]}`) server.listen(PORT, () => console.log(`inVisable server on :${PORT}`))

@@ -55,3 +55,10 @@ test('a report with an unknown check id or state is refused', async () => {
   assert.equal(+await send('POST', '/api/report', JSON.stringify({ ...base, fired: ['made_up'] })), 400)
   assert.equal(+await send('POST', '/api/report', JSON.stringify({ ...base, state: 'constructor' })), 400)
 })
+
+test('a server that cannot get its port exits instead of running without listening', async () => {
+  const second = spawn(process.execPath, ['server/index.js'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const code = await new Promise((ok, fail) => { second.on('exit', ok); setTimeout(() => { second.kill(); fail(new Error('still running after 10 s')) }, 10000) })
+  assert.equal(code, 1)
+  assert.equal(+await send('GET', '/api/cells'), 200) // the first server is unaffected
+})

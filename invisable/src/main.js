@@ -315,7 +315,7 @@ function drawSource(src) {
 }
 // Real aircraft: the same checks on ADS-B data (OpenSky), plus a jammer estimate from which aircraft are affected
 let aircraftE = [], liveTimer = null
-import { parseCsv, analyseAircraft, locateSourcesFromAircraft } from '../engine/aircraft.js'
+import { parseCsv, analyseAircraft, locateSourcesFromAircraft, fromStateVectors } from '../engine/aircraft.js'
 const AIR_BTN = { 'show-aircraft': 'Recorded aircraft (10 Nov)', 'live-aircraft': 'Live aircraft' }
 async function showAircraft(url, btn) {
   const panel = document.getElementById('aircraft'), r = typeof url === 'string' ? await (await fetch(url)).json() : url
@@ -356,7 +356,22 @@ document.getElementById('air-csv').onchange = async e => {
 document.getElementById('live-aircraft').onclick = async e => {
   if (e.target.textContent === 'Hide aircraft') return hideAircraft()
   hideAircraft(); document.getElementById('aircraft').innerHTML = '<p class="muted">Asking OpenSky…</p>'
-  if (await showAircraft('/api/aircraft/live', 'live-aircraft')) { flyBaltic(); liveTimer = setInterval(() => showAircraft('/api/aircraft/live', 'live-aircraft'), 300000) }
+  if (await showAircraft(await liveAircraft(), 'live-aircraft')) { flyBaltic(); liveTimer = setInterval(async () => showAircraft(await liveAircraft(), 'live-aircraft'), 300000) }
+}
+// OpenSky blocks most cloud servers, so when the server cannot reach it this browser asks OpenSky itself and runs the same checks here
+let liveRows = []
+async function liveAircraft() {
+  const viaServer = await fetch('/api/aircraft/live').then(r => r.json(), () => ({ error: 'server unreachable' }))
+  if (!viaServer.error) return viaServer
+  try {
+    const r = await fetch('https://opensky-network.org/api/states/all?lamin=52&lomin=14&lamax=61&lomax=31', { signal: AbortSignal.timeout(20000) })
+    if (!r.ok) throw new Error(`OpenSky answered ${r.status}`)
+    const now = Date.now() / 1000
+    /* keep 30 min of snapshots, as the server does */
+    liveRows = [...liveRows.filter(x => now - x.snapshot_time < 1800), ...fromStateVectors(await r.json())]
+    const a = analyseAircraft(liveRows)
+    return { file: `live OpenSky, ${new Date().toISOString().slice(11, 16)} UTC (fetched by this browser)`, aircraft: a, estimates: locateSourcesFromAircraft(a) }
+  } catch (err) { return { error: `Live feed unavailable (${err.message}). OpenSky may be busy or over its daily limit; the recorded aircraft still work.` } }
 }
 
 function showTruth(p) { // simulation only: where the hidden jammer really was, to compare with the estimate

@@ -9,6 +9,16 @@ setInterval(() => { document.getElementById('clock').textContent = new Date().to
 const COLORS = { trusted: '#22b8dd', uncertain: '#ffd24a', jammed: '#ff4d55', spoofed: '#c03cff' }
 const NAMES = { cn0_collapse: 'signal collapse', cn0_uniform: 'identical signal strength', doppler_range: 'Doppler vs distance', clock_jump: 'clock jump', fix_lost: 'position lost', impossible_jump: 'impossible jump', motion_mismatch: 'moved while still', time_offset: 'satellite time off', band_jam: 'L1 jammed, L5/E5 clean', gps_galileo_split: 'GPS spoofed, Galileo consistent', egnos_lost: 'EGNOS signal lost' }
 const LABEL = { uncertain: 'Uncertain', jammed: 'GPS jamming', spoofed: 'GPS spoofing' }
+// One card shape for every finding: the headline stays visible, the detail slides down on click
+const card = (color, title, meta, body, open) => `<details class="card"${open ? ' open' : ''}><summary><i style="background:${COLORS[color] ?? color}"></i><b>${title}</b>${meta ? `<span>${meta}</span>` : ''}</summary><div class="body">${body}</div></details>`
+// The live stream redraws these lists every few seconds: skip unchanged HTML and keep whatever the user opened or closed
+const drawn = {}
+function put(id, html) {
+  if (drawn[id] === html) return
+  const el = document.getElementById(id), was = [...el.querySelectorAll('details')].map(d => d.open)
+  drawn[id] = el.innerHTML = html
+  el.querySelectorAll('details').forEach((d, i) => { if (i < was.length) d.open = was[i] })
+}
 
 const viewer = new Cesium.Viewer('globe', {
   baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
@@ -68,11 +78,11 @@ function drawCells(cells) {
   }
   const bad = cells.filter(c => c.state !== 'trusted')
   document.getElementById('status').textContent = `${mode === 'sim' ? 'SIMULATION' : 'Real phones'} · ${cells.reduce((s, c) => s + c.devices, 0)} devices in ${cells.length} areas`
-  document.getElementById('alerts').innerHTML = bad.length ? incidents(bad).map(g => {
+  put('alerts', bad.length ? incidents(bad).map(g => {
     const aff = g.reduce((s, c) => s + c.affected, 0), dev = g.reduce((s, c) => s + c.devices, 0), st = g[0].state
     const checks = [...new Set(g.flatMap(c => c.checks))], seen = [...new Set(g.flatMap(c => c.seen ?? []))], note = g.find(c => c.note)?.note
-    return `<div class="alert ${st}"><b>${LABEL[st]}</b> · ${g.length > 1 ? `${g.length} areas, ` : ''}${aff} of ${dev} devices affected<br><span class="muted">${checks.map(id => NAMES[id] ?? id).join(', ')}</span>${seen.length ? `<br>📷 camera assist: ${seen.join(', ')} seen` : ''}${note ? `<br><span class="muted">🏙 ${note}</span>` : ''}</div>` }).join('')
-    : '<p class="muted">No attacks detected.</p>'
+    return card(st, LABEL[st], `${aff} of ${dev} devices`, `${g.length > 1 ? `${g.length} areas · ` : ''}${checks.map(id => NAMES[id] ?? id).join(', ')}${seen.length ? `<br>Camera assist: ${seen.join(', ')} seen` : ''}${note ? `<br>${note}` : ''}`) }).join('')
+    : '<p class="muted">No attacks detected.</p>')
 }
 // A phone that was cut off reports late, so its outage is already over when it reaches the map: draw the area striped for 30 minutes
 const past = new Map()
@@ -105,19 +115,18 @@ stream.onerror = () => { document.getElementById('status').textContent = 'Kaunas
 
 // Module 7 + 9 panels: campaigns and theft alarms
 function drawIntel(campaigns, alarms) {
-  document.getElementById('campaigns').innerHTML = campaigns.map(c => `<div class="campaign"><b>${c.name}</b> · ${c.incidents} areas, ${c.devices} devices<br>
-    <span class="muted">${c.fakePosition ? `All pushed to the same fake position ${c.fakePosition.lat.toFixed(3)}, ${c.fakePosition.lon.toFixed(3)}` : 'Simultaneous jamming'}<br>
-    ${c.checks.map(id => NAMES[id] ?? id).join(', ')}</span></div>`).join('')
+  put('campaigns', campaigns.map(c => card('spoofed', c.name, `${c.incidents} areas, ${c.devices} devices`,
+    `${c.fakePosition ? `All pushed to the same fake position ${c.fakePosition.lat.toFixed(3)}, ${c.fakePosition.lon.toFixed(3)}` : 'Simultaneous jamming'}<br>${c.checks.map(id => NAMES[id] ?? id).join(', ')}`)).join(''))
   lastAlarms = alarms
   const ev = last?.[mode]?.events ?? [], hms = t => new Date(t).toLocaleTimeString()
-  document.getElementById('events').innerHTML = ev.length ? '<h3 style="margin-top:12px">Recent phone events</h3>' + [...ev].reverse().map(e =>
-    `<div class="alert ${e.state}"><b>Phone ${e.device}… ${e.state === 'jammed' ? 'Signal lost (jamming or blocked sky)' : LABEL[e.state] ?? e.state}</b> · ${hms(e.from)}–${hms(e.to)} (${Math.round((e.to - e.from) / 1000)} s)${e.late ? '<br><span class="muted">reports were saved on the phone and arrived after it reconnected</span>' : ''}</div>`).join('') : ''
-  document.getElementById('alarms').innerHTML = alarms.map(a => {
+  put('events', ev.length ? `<details class="fold"><summary><b>Recent phone events</b><small>${ev.length}</small></summary>` + [...ev].reverse().map(e =>
+    `<div class="row"><i style="background:${COLORS[e.state] ?? COLORS.jammed}"></i><span><b>Phone ${e.device}…</b> ${e.state === 'jammed' ? 'signal lost (jamming or blocked sky)' : LABEL[e.state] ?? e.state} · ${hms(e.from)}–${hms(e.to)} (${Math.round((e.to - e.from) / 1000)} s)${e.late ? '<br><span class="muted">reports were saved on the phone and arrived after it reconnected</span>' : ''}</span></div>`).join('') + '</details>' : '')
+  put('alarms', alarms.map(a => {
     const seen = a.lat != null && detections.length && (!simDetections || mode === 'sim') ? Object.entries(nearby(detections, a)).map(([k, n]) => `${n} ${k}`).join(', ') : ''
-    return `<div class="theft"><b>${a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft'}</b> · ${a.device}<br>
-    <span class="muted">${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}.</span>
-    ${a.attribution ? `<br><b>${a.attribution.verdict === 'regional' ? 'Regional interference' : a.attribution.verdict === 'local' ? 'Local: this vehicle only' : 'Cause unclear'}</b> · <span class="muted">${a.attribution.text}</span>` : ''}
-    ${seen ? `<br>🛰 imagery within 2 km: ${seen}` : ''}<br><span class="muted">Automatic: ${a.attribution?.verdict === 'regional' ? 'logged as regional interference, no action against the vehicle' : a.attribution?.verdict === 'local' ? 'operator alerted, trip segment marked broken (local cause)' : 'operator alerted, cause still unclear'}.</span></div>` }).join('')
+    // alarms are the one thing an operator must not miss: their detail starts open
+    return card('jammed', a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft', a.device, `${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}.
+    ${a.attribution ? `<br><b>${a.attribution.verdict === 'regional' ? 'Regional interference' : a.attribution.verdict === 'local' ? 'Local: this vehicle only' : 'Cause unclear'}</b> · ${a.attribution.text}` : ''}
+    ${seen ? `<br>Imagery within 2 km: ${seen}` : ''}<br>Automatic: ${a.attribution?.verdict === 'regional' ? 'logged as regional interference, no action against the vehicle' : a.attribution?.verdict === 'local' ? 'operator alerted, trip segment marked broken (local cause)' : 'operator alerted, cause still unclear'}.`, true) }).join(''))
 }
 
 // Imagery detections (FlyPix AI export, GeoJSON): what is on the ground near an alarm
@@ -186,9 +195,9 @@ document.getElementById('make-cert').onclick = async () => {
   const blob = new Blob([JSON.stringify(cert, null, 2)], { type: 'application/json' })
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'trip-certificate.json' }); a.click()
   const seg = cert.trip?.segments ?? cert.segments ?? []
-  document.getElementById('cert-out').innerHTML = `<div class="campaign" style="border-left-color:#3ddc97"><b>Signed trip certificate</b> · SIMULATED LT-482<br>
+  document.getElementById('cert-out').innerHTML = card('#3ddc97', 'Signed trip certificate', 'SIMULATED LT-482', `
     ${seg.map(x => `<span style="color:${x.verdict === 'verified' ? '#3ddc97' : '#ff4d55'}">■</span> ${x.from}–${x.to} ${x.verdict}${x.reasons?.length ? ` <span class="muted">(${x.reasons.join(', ')})</span>` : ''}`).join('<br>')}
-    <br><span class="muted">Saved as trip-certificate.json (Ed25519 signature). Open <a href="/verify.html" target="_blank">Verify</a> and drop the file in: valid. Change one character: invalid.</span></div>`
+    <br><span class="muted">Saved as trip-certificate.json (Ed25519 signature). Open <a href="/verify.html" target="_blank">Verify</a> and drop the file in: valid. Change one character: invalid.</span>`, true)
 }
 
 // Module 6: check an Android GnssLogger recording second by second
@@ -210,13 +219,13 @@ function showAnalysis(epochs, label, fixes = []) {
   const diag = [...new Set(timeline.filter(x => x.cause).map(x => `${x.cause} → ${x.action}`))]
   document.getElementById('analysis').innerHTML = `<p><b>${label}</b> · ${summary.total} s</p>
     ${advice.length ? `<p><b>Advice:</b> ${advice.join(' · ')}</p>` : ''}
-    ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}
     <svg width="${W}" height="${H}" style="background:#0b1220;border-radius:4px"><polyline points="${pts}" fill="none" stroke="#e8eef7" stroke-width="1.5"/>${bars}</svg>
-    <p class="muted small">line: median signal strength · bar: verdict per second</p>
     <p>${summary.trusted} s trusted · ${summary.uncertain} s uncertain · ${summary.jammed} s jammed · ${summary.spoofed} s spoofed</p>
-    <p class="muted small">Signals in this recording: ${signals.join(', ')}</p>
     ${diag.length ? `<p><b>Automatic diagnosis:</b> ${diag.join(' · ')}</p>` : ''}
-    <p class="muted small">green = trusted · amber = degraded but usable · red = not usable; cause and response are worked out automatically</p>`
+    <details class="fold"><summary><b>Details</b></summary>
+    ${fired.length ? `<p class="muted">Checks that fired: ${fired.join(', ')}</p>` : ''}
+    <p class="muted small">Signals in this recording: ${signals.join(', ')}</p>
+    <p class="muted small">Chart: the line is the median signal strength, the bar is the verdict per second. Green = trusted · amber = degraded but usable · red = not usable; cause and response are worked out automatically.</p></details>`
 }
 document.getElementById('log').onchange = async e => {
   const f = e.target.files[0]; if (!f) return
@@ -260,17 +269,15 @@ async function checkOsnma(text) {
 let sourceE = null, truthE = null
 function drawSource(src) {
   if (sourceE) { viewer.entities.remove(sourceE); sourceE = null }
-  const panel = document.getElementById('source')
-  if (!src) { panel.innerHTML = ''; return }
+  if (!src) return put('source', '')
   sourceE = viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(src.lon, src.lat),
     ellipse: { semiMajorAxis: src.within68M, semiMinorAxis: src.within68M, material: Cesium.Color.fromCssColorString('#ffc94a').withAlpha(0.25),
       outline: true, outlineColor: Cesium.Color.fromCssColorString('#ffc94a'), height: 0 },
     point: { pixelSize: 12, color: Cesium.Color.fromCssColorString('#ffc94a'), outlineColor: Cesium.Color.BLACK, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
     label: { text: `Likely source (68 % within ${src.within68M} m)`, font: '600 14px system-ui', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK,
       outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new Cesium.Cartesian2(0, -22), disableDepthTestDistance: Number.POSITIVE_INFINITY } })
-  panel.innerHTML = `<div class="campaign" style="border-color:#ffc94a;background:rgba(255,201,74,.08)"><b>Likely jammer location</b><br>
-    <span class="muted">${src.lat.toFixed(4)}, ${src.lon.toFixed(4)} · 68 % within ${src.within68M} m · affects about ${src.rangeM} m around it.
-    Next step: RF direction finding or a camera check by the authority.</span></div>`
+  put('source', card('#ffc94a', 'Likely jammer location', `within ${src.within68M} m`, `${src.lat.toFixed(4)}, ${src.lon.toFixed(4)} · 68 % within ${src.within68M} m · affects about ${src.rangeM} m around it.
+    Next step: RF direction finding or a camera check by the authority.`, true))
 }
 // Real aircraft: the same checks on ADS-B data (OpenSky), plus a jammer estimate from which aircraft are affected
 let aircraftE = [], liveTimer = null
@@ -291,9 +298,9 @@ async function showAircraft(url, btn) {
     ellipse: { semiMajorAxis: e.within68M, semiMinorAxis: e.within68M, material: Cesium.Color.fromCssColorString('#ffc94a').withAlpha(strong(e) ? 0.25 : 0.08), outline: true, outlineColor: Cesium.Color.fromCssColorString('#ffc94a'), height: 0 },
     label: { text: `Zone ${i + 1}${strong(e) ? '' : ' (weak)'}`, font: '600 13px system-ui', pixelOffset: new Cesium.Cartesian2(0, -14), fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE } })))
   const n = s => r.aircraft.filter(a => a.state === s).length
-  panel.innerHTML = `<div class="campaign"><b>Real aircraft · ${r.file}</b><br><span class="muted">${r.aircraft.length} aircraft: ${n('spoofed')} spoofed, ${n('jammed')} jammed, ${n('uncertain')} uncertain.
-    Checks: impossible speed, GNSS vs barometric altitude, frozen position.</span>
-    ${r.estimates.map((e, i) => `<br><b>Zone ${i + 1}</b>${strong(e) ? '' : ' <span class="muted">(weak)</span>'}: ${e.lat.toFixed(2)}, ${e.lon.toFixed(2)} · 68 % within ${Math.round(e.within68M / 1000)} km · ${e.affectedAircraft} aircraft affected`).join('')}</div>`
+  panel.innerHTML = card('spoofed', 'Real aircraft', `${r.aircraft.length} aircraft`, `${r.file}<br>${n('spoofed')} spoofed, ${n('jammed')} jammed, ${n('uncertain')} uncertain.
+    Checks: impossible speed, GNSS vs barometric altitude, frozen position.
+    ${r.estimates.map((e, i) => `<br><b>Zone ${i + 1}</b>${strong(e) ? '' : ' (weak)'}: ${e.lat.toFixed(2)}, ${e.lon.toFixed(2)} · 68 % within ${Math.round(e.within68M / 1000)} km · ${e.affectedAircraft} aircraft affected`).join('')}`, true)
   Object.keys(AIR_BTN).forEach(id => { document.getElementById(id).textContent = id === btn ? 'Hide aircraft' : AIR_BTN[id] })
   return true
 }
@@ -345,30 +352,36 @@ let serverHasAircraft = false
 fetch('/api/aircraft', { method: 'HEAD' }).then(r => { serverHasAircraft = r.ok }).catch(() => {})
 const click = id => document.getElementById(id).click()
 const STEPS = [
-  ['Real attack, 10 Nov 2026. Aircraft over south Lithuania report impossible speeds and GPS altitudes kilometres off. inVisable flags them and places the interference source in the Kaliningrad region.',
+  ['Aircraft flag a real attack', 'real', 'Real attack, 10 Nov 2026. Aircraft over south Lithuania report impossible speeds and GPS altitudes kilometres off. inVisable flags them and places the interference source in the Kaliningrad region.',
     () => { setMode('real'); showTab('investigate'); serverHasAircraft ? click('show-aircraft') : click('air-csv') }, 'aircraft'],
-  ['Aircraft only see interference from high up. On the ground, phones do: a hidden jammer in Kaunas (SIMULATED). The network finds it to within a few hundred metres.',
+  ['Phones find the jammer', 'sim', 'Aircraft only see interference from high up. On the ground, phones do: a hidden jammer in Kaunas. The network finds it to within a few hundred metres.',
     () => { if (aircraftE.length) hideAircraft(); setMode('sim'); showTab('alerts'); click('zoom-home'); click('sim-jam') }, 'source'],
-  ['Inside one phone: a cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and advises "use Galileo only". The L5/E5 band gives an extra independent check (SIMULATED recording).',
+  ['Inside one phone', 'sim', 'A cheap spoofer fakes GPS, but Galileo stays consistent. inVisable turns amber and advises "use Galileo only". The L5/E5 band gives an extra independent check.',
     () => { fetch('/api/sim/reset', { method: 'POST' }).catch(() => {}); if (truthE) { viewer.entities.remove(truthE); truthE = null } // the jammer of step 2 leaves the map
       showTab('investigate'); click('demo-log') }, 'analysis'],
-  ['A tracked vehicle goes dark while it is moving. Four vehicles nearby still report normally, so this is not the regional interference the aircraft showed in step 1: the verdict is "this vehicle only" and an alarm is raised (SIMULATED).',
+  ['A vehicle goes dark', 'sim', 'A tracked vehicle goes dark while it is moving. Four vehicles nearby still report normally, so this is not the regional interference the aircraft showed in step 1: the verdict is "this vehicle only" and an alarm is raised.',
     () => { showTab('alerts'); click('sim-waste') }, 'alarms'],
-  ['Proof, not just alerts: a signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',
+  ['Proof, not just alerts', 'sim', 'A signed certificate shows exactly when tracking broke, backed by Galileo authentication (OSNMA) on phones that support it. Police and insurers get evidence; CERTs get threat intel.',
     () => { showTab('evidence'); click('make-cert') }, 'cert-out'],
-  ['If the thief also jams the mobile network, a short alert still leaves by satellite: the common theft jammers do not cover the band the Kinéis kit uses. We transmitted one this weekend. The model that just opened shows the fixed-network version: fibre and laser links between stations and satellites, not from trucks (concept model).',
+  ['When the network is jammed too', 'concept', 'If the thief also jams the mobile network, a short alert still leaves by satellite: the common theft jammers do not cover the band the Kinéis kit uses. We transmitted one this weekend. The model that just opened shows the fixed-network version: fibre and laser links between stations and satellites, not from trucks.',
     () => window.open('/optical.html?jam=1', '_blank'), 'cert-out'],
 ]
+const KIND = { real: 'Real data', sim: 'Simulated', concept: 'Concept model' }
 // bring the card the caption talks about into view once the step has drawn it
-const focusCard = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 1500)
+const focusCard = id => { const el = document.getElementById(id), menu = el?.closest('details'); if (menu) menu.open = true // its slide-down menu opens first
+  setTimeout(() => el?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 1500) }
 let step = -1
 const runStep = () => {
   step++
   if (step >= STEPS.length) return endDemo()
-  document.getElementById('demo-step').textContent = `STEP ${step + 1} / ${STEPS.length}`
-  document.getElementById('demo-text').textContent = STEPS[step][0] + (step === 0 && !serverHasAircraft ? ' Pick opensky_baltic_20x60s_2026-11-10.csv (Gajus’s data folder).' : '')
-  document.getElementById('demo-next').textContent = step === STEPS.length - 1 ? 'Finish' : 'Next →'
-  STEPS[step][1](); focusCard(STEPS[step][2])
+  const [title, kind, text, run, focus] = STEPS[step]
+  document.getElementById('demo-progress').innerHTML = STEPS.map((_, i) => `<i${i <= step ? ' class="on"' : ''}></i>`).join('')
+  document.getElementById('demo-step').textContent = `${step + 1} of ${STEPS.length}`
+  document.getElementById('demo-kind').textContent = KIND[kind]; document.getElementById('demo-kind').className = `chip ${kind}`
+  document.getElementById('demo-title').textContent = title
+  document.getElementById('demo-text').textContent = text + (step === 0 && !serverHasAircraft ? ' Pick opensky_baltic_20x60s_2026-11-10.csv (Gajus’s data folder).' : '')
+  document.getElementById('demo-next').textContent = step === STEPS.length - 1 ? 'Finish' : 'Next'
+  run(); focusCard(focus)
 }
 const endDemo = () => { step = -1; document.getElementById('demo-bar').hidden = true; document.body.classList.remove('demo-open') }
 document.getElementById('demo-start').onclick = async () => {

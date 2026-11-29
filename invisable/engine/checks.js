@@ -52,9 +52,16 @@ export function clockJump(hist, { maxNs = 1000 } = {}) {
 }
 
 // Position checks (work with any phone, incl. the browser): impossible speed, or moving while the motion sensors say still.
+// Speed between the last two *measurements*, by the time each fix was measured (stamp), not when the browser handed it
+// over (t). In a tunnel or with the screen locked the browser keeps handing back the same old fix; counting from those
+// hand-over times made a normal tunnel exit look like 1.2 km in 2 s = 599 m/s. A repeated fix is not a new measurement,
+// so it is skipped. Fixes without a stamp (recordings, tests) fall back to t.
+const measuredAt = f => f.stamp ?? f.t
 export function impossibleJump(fixes, { maxMps = 70 } = {}) {
   if (fixes.length < 2) return { id: 'impossible_jump', fired: false, value: 0, detail: 'need two fixes' }
-  const a = fixes.at(-2), b = fixes.at(-1), dt = (b.t - a.t) / 1000
+  const b = fixes.at(-1)
+  if (b.stamp != null && b.stamp === fixes.at(-2).stamp) return { id: 'impossible_jump', fired: false, value: 0, detail: 'same fix repeated, no new measurement' }
+  const a = fixes.at(-2), dt = (measuredAt(b) - measuredAt(a)) / 1000 // copies of a repeated fix share its stamp
   const v = dt > 0 ? haversine(a, b) / dt : 0
   return { id: 'impossible_jump', fired: v > maxMps, value: Math.round(v), detail: `implied speed ${Math.round(v)} m/s` }
 }

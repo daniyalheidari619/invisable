@@ -29,6 +29,7 @@ test('one spoofing check alone gives "uncertain", not "spoofed"', () => {
 test('position checks: teleport and moving-while-still', () => {
   const kaunas = { t: 0, lat: 54.8972, lon: 23.912 }, paris = { t: 5000, lat: 48.8566, lon: 2.3522 }
   assert.ok(impossibleJump([kaunas, paris]).fired)
+  assert.ok(impossibleJump([{ ...kaunas, stamp: 0 }, { ...paris, stamp: 5000 }]).fired) // a real teleport is still caught
   assert.ok(motionMismatch([kaunas, { ...kaunas, t: 5000, lat: 54.91 }], 30).fired)
   assert.ok(!motionMismatch([kaunas, { ...kaunas, t: 5000 }], 30).fired)
 })
@@ -117,4 +118,15 @@ test('phone in a metal pot: accuracy 6 m -> 45 m, or altitude disappearing, coun
   const live = [1, 2, 3, 4].map(k => ({ ...good, stamp: k * 3000, t: k * 3000 })), frozen = [5, 6, 7, 8, 9].map(k => ({ ...good, stamp: 12000, t: k * 3000 }))
   assert.ok(satellitesLost([...live, ...frozen], 6).fired) // same old fix handed back for 15 s
   assert.ok(!satellitesLost(live, 6).fired)
+})
+
+test('leaving a tunnel is not an impossible jump: speed is counted by when fixes were measured, not delivered', () => {
+  // in the tunnel the browser hands back the same old fix every 2 s; on exit a new fix 1.2 km further on arrives
+  const old = { lat: 54.9000, lon: 23.9000, stamp: 0 }, exit = { lat: 54.9108, lon: 23.9000, stamp: 62000 } // 1.2 km in 62 s ≈ 19 m/s
+  const fixes = [{ ...old, t: 0 }, ...[2, 4, 6].map(s => ({ ...old, t: 60000 + s * 1000 - 2000 })), { ...exit, t: 66000 }]
+  const r = impossibleJump(fixes)
+  assert.equal(r.fired, false); assert.ok(r.value > 15 && r.value < 25, `${r.value} m/s`)
+  assert.equal(impossibleJump(fixes.slice(0, -1)).detail, 'same fix repeated, no new measurement')
+  // the old way (delivery times 2 s apart) would have said 1.2 km / 2 s = 599 m/s
+  assert.ok(impossibleJump(fixes.map(({ stamp, ...f }) => f)).fired)
 })

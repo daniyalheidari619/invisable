@@ -63,19 +63,18 @@ function incidents(bad) {
   }
   return groups.sort((x, y) => y.length - x.length)
 }
+// The server works on a grid of ~1 km squares; on the map each group of neighbouring squares with the same verdict is one circle that covers them
+const circleOf = g => {
+  const w = Math.min(...g.map(c => c.west)), e = Math.max(...g.map(c => c.east)), s = Math.min(...g.map(c => c.south)), n = Math.max(...g.map(c => c.north)), lat = (s + n) / 2
+  return { lon: (w + e) / 2, lat, r: Math.hypot((e - w) * 111320 * Math.cos(lat * Math.PI / 180), (n - s) * 111320) / 2 }
+}
+const disc = (g, material, zIndex) => { const c = circleOf(g); return { position: Cesium.Cartesian3.fromDegrees(c.lon, c.lat),
+  ellipse: { semiMajorAxis: c.r, semiMinorAxis: c.r, material, zIndex, classificationType: Cesium.ClassificationType.BOTH } } }
 function drawCells(cells) {
-  const keys = new Set(cells.map(c => c.key))
+  const groups = incidents(cells).map(g => [g[0].state + g.map(c => c.key).sort().join(), g]), keys = new Set(groups.map(x => x[0]))
   for (const [k, e] of shown) if (!keys.has(k)) { viewer.entities.remove(e); shown.delete(k) }
-  for (const c of cells) {
-    const color = Cesium.Color.fromCssColorString(COLORS[c.state])
-    let e = shown.get(c.key)
-    if (!e) {
-      e = viewer.entities.add({ rectangle: { coordinates: Cesium.Rectangle.fromDegrees(c.west, c.south, c.east, c.north),
-        classificationType: Cesium.ClassificationType.BOTH } })
-      shown.set(c.key, e)
-    }
-    e.rectangle.material = color.withAlpha(c.state === 'trusted' ? 0.18 : 0.45)
-  }
+  for (const [k, g] of groups) if (!shown.has(k)) { const st = g[0].state // affected areas are drawn over the trusted ones
+    shown.set(k, viewer.entities.add(disc(g, Cesium.Color.fromCssColorString(COLORS[st]).withAlpha(st === 'trusted' ? 0.18 : 0.45), st === 'trusted' ? 0 : 1))) }
   const bad = cells.filter(c => c.state !== 'trusted')
   document.getElementById('status').textContent = `${mode === 'sim' ? 'SIMULATION' : 'Real phones'} · ${cells.reduce((s, c) => s + c.devices, 0)} devices in ${cells.length} areas`
   put('alerts', bad.length ? incidents(bad).map(g => {
@@ -93,8 +92,7 @@ function drawPast(events) {
     position: Cesium.Cartesian3.fromDegrees((e.west + e.east) / 2, (e.south + e.north) / 2),
     label: { text: `${e.state === 'jammed' ? 'Signal lost' : LABEL[e.state] ?? e.state} ${new Date(e.from).toLocaleTimeString()}–${new Date(e.to).toLocaleTimeString()}`, font: '13px sans-serif', showBackground: true,
       heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY },
-    rectangle: { coordinates: Cesium.Rectangle.fromDegrees(e.west, e.south, e.east, e.north), classificationType: Cesium.ClassificationType.BOTH,
-      material: new Cesium.StripeMaterialProperty({ evenColor: Cesium.Color.fromCssColorString(COLORS[e.state] ?? COLORS.jammed).withAlpha(0.55), oddColor: Cesium.Color.TRANSPARENT, repeat: 8 }) } }))
+    ellipse: disc([e], new Cesium.StripeMaterialProperty({ evenColor: Cesium.Color.fromCssColorString(COLORS[e.state] ?? COLORS.jammed).withAlpha(0.55), oddColor: Cesium.Color.TRANSPARENT, repeat: 8 }), 2).ellipse }))
 }
 const stream = new EventSource('/api/stream')
 // Real data is the default view; the simulation is a separate layer you switch to

@@ -4,90 +4,57 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>inVisable · Optical backbone</title>
+  <link rel="stylesheet" href="/src/style.css" /><!-- same bar, logo, buttons and slide-down menus as the trust map -->
   <style>
-    :root { --bg:#0a0f14; --panel:#0f1620; --line:#1d2a38; --ink:#cdd9e5; --muted:#6f8295;
-      --green:#22d37a; --amber:#ffd24a; --red:#ff4d55; --cyan:#22b8dd; --laser:#ff5bd0; }
-    * { box-sizing:border-box; }
-    body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif; }
-    header { display:flex; align-items:center; gap:12px; padding:12px 18px; border-bottom:1px solid var(--line); background:var(--panel); }
-    header b { font-size:17px; letter-spacing:.3px; } header b span { color:var(--laser); }
-    .tag { color:var(--muted); font-size:11px; letter-spacing:1.5px; text-transform:uppercase; }
-    .grow { flex:1; }
-    a { color:var(--cyan); text-decoration:none; } a:hover { text-decoration:underline; }
-    .wrap { display:grid; grid-template-columns:1fr 340px; gap:16px; padding:16px 18px; }
-    canvas { width:100%; height:520px; background:radial-gradient(1200px 400px at 50% -10%, #122133, #0a0f14); border:1px solid var(--line); border-radius:12px; }
-    aside section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
-    h3 { margin:0 0 8px; font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--muted); }
-    button { background:#16222e; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 11px; cursor:pointer; font-size:13px; }
-    button:hover { border-color:#2d4357; } button.danger.on { background:#3a1518; border-color:var(--red); color:#ffb3b7; }
-    button.cloud.on { background:#2a2130; border-color:var(--laser); color:#ffc4ef; }
-    .row { display:flex; gap:8px; flex-wrap:wrap; }
-    .kv { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dashed #16222e; }
-    .kv b { font-variant-numeric:tabular-nums; }
-    .muted { color:var(--muted); } .small { font-size:12px; }
-    .pill { display:inline-block; padding:1px 7px; border-radius:20px; font-size:11px; border:1px solid var(--line); }
-    .feed div { padding:4px 0; border-bottom:1px dashed #16222e; font-size:12.5px; }
-    .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; }
-    footer { padding:0 18px 18px; color:var(--muted); font-size:12px; }
-    .legend span { margin-right:14px; } .legend i { display:inline-block; width:22px; height:3px; vertical-align:middle; margin-right:5px; border-radius:2px; }
+    :root { --laser: #ff5bd0; }
+    .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 56px 16px 16px; box-sizing: border-box; }
+    figure { margin: 0; }
+    canvas { display: block; width: 100%; height: 520px; background: radial-gradient(1200px 420px at 50% -10%, #13243a, #070a0f); border: 1px solid var(--line); border-radius: 12px; }
+    figcaption { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 2px; color: var(--muted); font-size: 12px; }
+    figcaption i { display: inline-block; width: 22px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+    .side { align-self: start; padding: 6px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+    .fold[open] { padding-bottom: 10px; }
+    .kv { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; } .kv b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+    .feed div { padding: 4px 0; font-size: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    button.danger.on { background: #3a1518; border-color: #ff4d55; color: #ffb3b7; } button.cloud.on { background: #2a2130; border-color: var(--laser); color: #ffc4ef; }
+    @media (max-width: 760px) { .wrap { grid-template-columns: minmax(0, 1fr); padding-top: 80px; } canvas { height: 380px; } }
   </style>
 </head>
 <body>
-  <header>
-    <b>in<span>V</span>isable · Optical backbone</b>
-    <span class="tag">deliver the proof over light, not jammable radio</span>
-    <span class="pill" style="color:var(--amber);border-color:var(--amber)">CONCEPT MODEL · not flight hardware</span>
-    <span class="grow"></span>
-    <a href="/">← Trust map</a>
-  </header>
+  <header id="bar"><a href="/" style="color:inherit;text-decoration:none"><b class="logo">in<span>V</span>isable</b></a><span class="sep"></span><span class="tag">OPTICAL BACKBONE</span>
+    <span class="chip sim">Concept model</span><span class="grow"></span><a class="tag link" href="/">← Trust map</a></header>
 
   <div class="wrap">
-    <canvas id="c" width="1000" height="520"></canvas>
-    <aside>
-      <section>
-        <h3>Contested spectrum</h3>
-        <div class="row">
-          <button id="jam" class="danger">Jam the RF spectrum</button>
-          <button id="cloud" class="cloud">Cloud over ground station</button>
-        </div>
-        <p class="muted small" id="scene">RF and optical both delivering. Jam the radio and watch the optical backbone keep the proof flowing.</p>
-      </section>
-      <section>
-        <h3>Delivery, last 10 s</h3>
-        <div class="kv"><span><span class="dot" style="background:var(--cyan)"></span>RF path (4G / UHF)</span><b id="rf">—</b></div>
-        <div class="kv"><span><span class="dot" style="background:var(--laser)"></span>Optical (fibre + laser ISL)</span><b id="op">—</b></div>
+    <figure>
+      <canvas id="c" width="1000" height="520" role="img" aria-label="Animated model: proofs travel from the inVisable edge to the operations console over a ground radio link and over laser links through two satellites"></canvas>
+      <figcaption><span><i style="background:var(--accent)"></i>Ground radio: jammable, stops at the jammer</span><span><i style="background:var(--laser)"></i>Laser: uplink, inter-satellite link, downlink</span><span>Not flight hardware</span></figcaption>
+    </figure>
+    <aside class="side">
+      <div class="btns"><button id="jam" class="danger">Jam the radio</button><button id="cloud" class="cloud">Cloud over ground station</button></div>
+      <p class="muted small" id="scene"></p>
+      <details class="fold" open><summary><b>Delivery</b><small>since this page opened</small></summary>
+        <div class="kv"><span><span class="dot" style="background:var(--accent)"></span>Radio (4G / UHF)</span><b id="rf">—</b></div>
+        <div class="kv"><span><span class="dot" style="background:var(--laser)"></span>Optical (fibre + laser)</span><b id="op">—</b></div>
         <div class="kv"><span>Proof delivered</span><b id="ok">—</b></div>
-        <div class="kv"><span>Store-and-forward recovered</span><b id="saf">—</b></div>
-      </section>
-      <section>
-        <h3>Verdict feed · from /api/stream</h3>
+        <div class="kv"><span>Store-and-forward recovered</span><b id="saf">—</b></div></details>
+      <details class="fold"><summary><b>Verdict feed</b><small>/api/stream</small></summary>
         <div class="feed" id="feed"><div class="muted">Connecting to report server…</div></div>
-        <p class="muted small" id="src">Falls back to a labelled SIMULATION if the server is offline.</p>
-      </section>
-      <section>
-        <h3>Evidence at the console</h3>
-        <div class="kv"><span><span class="dot" style="background:var(--laser)"></span>STIX 2.1 bundles delivered</span><b id="stix-n">0</b></div>
+        <p class="muted small" id="src">Falls back to a labelled SIMULATION if the server is offline.</p></details>
+      <details class="fold"><summary><b>Evidence at the console</b><small><span id="stix-n">0</span> STIX bundles</small></summary>
         <div class="kv"><span>Objects in latest bundle</span><b id="stix-obj">—</b></div>
-        <a href="/api/stix" download>Download STIX 2.1 bundle →</a>
-        <p class="muted small">Signed campaign evidence rides the optical path and lands intact — ready for the regulator / CERT to act on.</p>
-      </section>
-      <section>
-        <h3>EU space in the chain</h3>
-        <span class="pill">Galileo OSNMA</span> <span class="pill">EGNOS</span>
-        <span class="pill">Copernicus</span> <span class="pill">EDRS laser relay</span> <span class="pill">AstroLight (LT)</span>
-      </section>
+        <a class="linkrow" href="/api/stix" download>Download STIX 2.1 bundle</a>
+        <p class="muted small">Signed campaign evidence rides the optical path and lands intact, ready for the regulator / CERT to act on.</p></details>
+      <details class="fold"><summary><b>EU space in the chain</b></summary>
+        <div class="chips"><span class="chip">Galileo OSNMA</span><span class="chip">EGNOS</span><span class="chip">Copernicus</span><span class="chip">EDRS laser relay</span><span class="chip">AstroLight (LT)</span></div></details>
+      <details class="fold"><summary><b>Challenges covered</b></summary>
+        <p class="small"><b>A “Never offline”</b>: a second path that survives when the radio layer fails.</p>
+        <p class="small"><b>B “Trusted corrections when networks fail”</b>: signed LitPOS corrections over existing fibre.</p>
+        <p class="small"><b>C “Prove it while the sky is lying”</b>: the green/amber/red verdict reaches the regulator intact.</p>
+        <p class="muted small">No new hardware: fibre already links LitPOS stations; EDRS already relays Copernicus by laser.</p></details>
     </aside>
   </div>
-  <footer>
-    <div class="legend">
-      <span><i style="background:var(--cyan)"></i>RF ground link — jammable, dies at the jammer</span>
-      <span><i style="background:var(--laser)"></i>Laser beams — uplink → inter-satellite link → downlink</span>
-    </div>
-    <p>How it maps to the hackathon: <b>Challenge A “Never offline”</b> — a second path that survives when the radio layer fails ·
-    <b>Challenge B “Trusted corrections when networks fail”</b> — signed LitPOS corrections over existing fibre ·
-    <b>Challenge C “Prove it while the sky is lying”</b> — the green/amber/red verdict reaches the regulator intact.
-    No new hardware: fibre already links LitPOS stations; EDRS already relays Copernicus by laser.</p>
-  </footer>
 
   <script type="module" src="/src/optical.js"></script>
 </body>

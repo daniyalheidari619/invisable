@@ -125,8 +125,8 @@ function drawIntel(campaigns, alarms) {
     const seen = a.lat != null && detections.length && (!simDetections || mode === 'sim') ? Object.entries(nearby(detections, a)).map(([k, n]) => `${n} ${k}`).join(', ') : ''
     // alarms are the one thing an operator must not miss: their detail starts open
     return card('jammed', a.cargo ? `Vehicle went dark · ${a.cargo}` : 'Possible theft', a.device, `${a.reason}. Last trusted area ${a.lastTrustedArea ?? 'unknown'} · ${new Date(a.at).toLocaleTimeString()}.
-    ${a.attribution ? `<br><b>${a.attribution.verdict === 'regional' ? 'Regional interference' : a.attribution.verdict === 'local' ? 'Local: this vehicle only' : 'Cause unclear'}</b> · ${a.attribution.text}` : ''}
-    ${seen ? `<br>Imagery within 2 km: ${seen}` : ''}<br>Automatic: ${a.attribution?.verdict === 'regional' ? 'logged as regional interference, no action against the vehicle' : a.attribution?.verdict === 'local' ? 'operator alerted, trip segment marked broken (local cause)' : 'operator alerted, cause still unclear'}.`, true) }).join(''))
+    ${a.attribution ? `<br><b>${a.attribution.verdict === 'regional' ? 'Regional interference' : a.attribution.verdict === 'nearby' ? 'Jammer near this vehicle (not regional)' : a.attribution.verdict === 'local' ? 'Local: this vehicle only' : 'Cause unclear'}</b> · ${a.attribution.text}` : ''}
+    ${seen ? `<br>Imagery within 2 km: ${seen}` : ''}<br>Automatic: ${a.attribution?.verdict === 'regional' ? 'logged as regional interference, no action against the vehicle' : a.attribution?.verdict === 'nearby' ? 'operator alerted, a jammer is operating near this vehicle (not regional), trip segment marked broken' : a.attribution?.verdict === 'local' ? 'operator alerted, trip segment marked broken (local cause)' : 'operator alerted, cause still unclear'}.`, true) }).join(''))
 }
 
 // Imagery detections (FlyPix AI export, GeoJSON): what is on the ground near an alarm
